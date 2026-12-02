@@ -1,0 +1,45 @@
+{
+  "general": {
+    "G": 28,
+    "VEL": 4.4,
+    "VEL_BLOQUEO": 1.6,
+    "GIRO": 10,
+    "SALTO": 10.5,
+    "DASH_VEL": 17,
+    "DASH_DUR": 0.22,
+    "DASH_CD": 1.4,
+    "DASH_COSTO": 22,
+    "DASH_INVUL": 0.16,
+    "ESTAMINA": 100,
+    "REGEN": 18,
+    "REGEN_BLOQUEO": 6,
+    "RONDA_SEG": 60,
+    "FURIA_GOLPEAR": 1.2,
+    "FURIA_RECIBIR": 0.8,
+    "COMBO_VENTANA": 0.55,
+    "COMBO_PREP": 0.45,
+    "COMBO_CD": 1.2
+  },
+  "ataques": {
+    "pico":        { "prep": 0.18, "activo": 0.1,  "recup": 0.26, "alcance": 1.15, "arco": 0.6,  "dano": 8,  "costo": 8,  "empuje": 5,  "impulso": 6, "aturde": 0.28, "chip": 0.15 },
+    "garras":      { "prep": 0.36, "activo": 0.14, "recup": 0.4,  "alcance": 1.35, "arco": 0.75, "dano": 17, "costo": 18, "empuje": 10, "impulso": 7, "aturde": 0.45, "chip": 0.15 },
+    "garras_aire": { "prep": 0.1,  "activo": 0.6,  "recup": 0.3,  "alcance": 1.45, "arco": 1.6,  "dano": 22, "costo": 20, "empuje": 11, "impulso": 0, "aturde": 0.5,  "chip": 0.4 },
+    "rafaga":      { "prep": 0.12, "activo": 0.3,  "recup": 0.45, "alcance": 1.3,  "arco": 0.7,  "dano": 12, "costo": 10, "empuje": 12, "impulso": 8, "aturde": 0.5,  "chip": 0.2 },
+    "ascendente":  { "prep": 0.16, "activo": 0.14, "recup": 0.5,  "alcance": 1.3,  "arco": 0.8,  "dano": 14, "costo": 14, "empuje": 2,  "impulso": 5, "aturde": 0.75, "chip": 0.2, "elevar": 10.5 },
+    "tornado":     { "prep": 0.2,  "activo": 0.35, "recup": 0.6,  "alcance": 1.6,  "arco": 3.2,  "dano": 20, "costo": 20, "empuje": 14, "impulso": 4, "aturde": 0.6,  "chip": 0.3 },
+    "finta":       { "prep": 0.14, "activo": 0.12, "recup": 0.4,  "alcance": 1.25, "arco": 0.7,  "dano": 6,  "costo": 10, "empuje": 4,  "impulso": 6, "aturde": 0.45, "chip": 0.5, "drena": 70 }
+  },
+  "habilidades": {
+    "espuelas_fuego":  { "costo": 50,  "cooldown": 8,  "min": 2.5, "max": 9,   "dano": 20, "empuje": 13,  "aturde": 0.6, "drenaje": 38, "velocidad": 24, "quema_seg": 3, "quema_dps": 3 },
+    "meteoro":         { "costo": 100, "cooldown": 20, "min": 0,   "max": 9.5, "dano": 30, "empuje": 14,  "aturde": 0.8, "drenaje": 40, "radio": 3.6, "imbloqueable": 1 },
+    "paso_relampago":  { "costo": 50,  "cooldown": 8,  "min": 0,   "max": 10,  "dano": 7,  "golpes": 3,   "empuje": 2.5, "aturde": 0.3, "drenaje": 12 },
+    "tormenta_plumas": { "costo": 100, "cooldown": 20, "min": 0,   "max": 4.6, "dano": 26, "empuje": 11,  "aturde": 0.6, "drenaje": 30, "radio": 6, "imbloqueable": 1 },
+    "mirada_carmesi":  { "costo": 40,  "cooldown": 18, "min": 0, "max": 99, "duracion": 3.5, "lentitud": 0.45 },
+    "mirada_zafiro":   { "costo": 40,  "cooldown": 18, "min": 0, "max": 99, "duracion": 3.5, "lentitud": 0.45 },
+    "rayo_cargado":    { "costo": 15,  "cooldown": 4,  "min": 0, "max": 99, "consumo": 32, "carga_max": 1.5, "dano_min": 8, "dano_max": 34, "alcance": 16, "ancho": 0.9, "empuje": 12, "aturde": 0.6, "drenaje": 30 }
+  },
+  "gallos": [
+    { "vida": 100, "velocidad": 1, "fuerza": 1, "aguante": 1 },
+    { "vida": 100, "velocidad": 1, "fuerza": 1, "aguante": 1 }
+  ]
+}

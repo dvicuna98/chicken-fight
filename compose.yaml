@@ -1,0 +1,38 @@
+# Levantar:  docker compose up --build      Abrir:  http://localhost:8787
+name: coliseo
+services:
+  # Web, salas y peleas. Es lo único que se publica.
+  juego:
+    build:
+      context: .
+      dockerfile: servidor/juego/Dockerfile
+    ports:
+      - "127.0.0.1:8787:8787"          # solo accesible desde esta máquina
+    environment:
+      IA_URL: http://ia:8787
+      ADMIN_CLAVE: ${ADMIN_CLAVE:-}    # se lee de .env (8+ caracteres); vacía = solo es admin quien crea la sala
+      HOSTS_PERMITIDOS: ${HOSTS_PERMITIDOS:-}   # dominios extra por los que se puede entrar (además de localhost)
+      PROXY_CONFIABLE: ${PROXY_CONFIABLE:-}     # 1 = hay un túnel o proxy tuyo delante: la IP real viene en X-Forwarded-For
+    volumes:
+      - ./web:/app/web:ro              # editar el juego sin reconstruir la imagen
+    depends_on: [ia]
+    read_only: true                    # el contenedor no puede escribir en disco
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 1.0
+    restart: unless-stopped
+
+  # Habla con Claude y guarda la clave. Sin puertos publicados: solo lo ve `juego`.
+  ia:
+    build: .
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}   # se lee de .env; vacía = gallos con instinto
+      IA_MAX_MINUTO: ${IA_MAX_MINUTO:-}           # tope de llamadas a la API por minuto (180 si se deja vacío)
+      IA_MAX_DIA: ${IA_MAX_DIA:-}                 # tope de llamadas a la API por día (15000 si se deja vacío)
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    cpus: 0.5
+    restart: unless-stopped
