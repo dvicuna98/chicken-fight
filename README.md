@@ -45,13 +45,12 @@ Los cambios en `web/` se ven con solo recargar la página. Los cambios en `servi
 
 1. En la pantalla de título, pulsa cualquier tecla.
 2. Escribe tu nombre (hasta 16 letras). Se guarda en tu navegador.
-3. Elige tu gallo, o "Solo mirar" si no quieres pelear.
-4. Llegas al menú principal:
-   - **Pelea rápida:** pelea local al instante.
-   - **Salas:** ver, crear o entrar a salas en línea.
-   - **Campeonato:** crear o unirse a un torneo.
+3. Llegas al menú principal:
+   - **Pelea rápida:** eliges tu gallo (o "Solo mirar") y pulsas **Iniciar pelea**.
+   - **Salas:** eliges tu gallo y luego ves, creas o entras a salas en línea.
+   - **Campeonato:** eliges tu gallo y creas o te unes a un torneo.
    - **Controles:** ver y cambiar las teclas.
-   - **Opciones:** nombre, gallo, chuleta de combos y cerebros de IA.
+   - **Opciones:** nombre, chuleta de combos y cerebros de IA.
 
 ### Ser administrador
 
@@ -79,7 +78,7 @@ El archivo `.env` nunca se sube al repositorio.
 
 ## IA contra IA con tu propia clave
 
-En **Opciones → Cerebros de los gallos (IA)** eliges, para cada gallo, el proveedor, el nombre del modelo y tu clave de API. Luego entra a la pelea local sin tomar ningún gallo.
+En **Opciones → Cerebros de los gallos (IA)** eliges, para cada gallo, el proveedor, el nombre del modelo y tu clave de API. Luego entra a **Pelea rápida** y elige "Solo mirar".
 
 - La clave va directo de tu navegador al proveedor. No pasa por el servidor del juego.
 - No se guarda: se borra al cerrar o recargar la pestaña.

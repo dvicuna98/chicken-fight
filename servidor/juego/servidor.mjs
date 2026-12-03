@@ -90,7 +90,7 @@ function crearSala(nombre, tipos, opciones = {}) {
     modo: opciones.torneo ? 'torneo' : 'normal',                    // 'torneo': sala pensada para armar un campeonato
     espectadores: opciones.torneo || opciones.espectadores !== false, // false: solo entra quien viene a pelear (o el dueño)
     id: idNuevo(3), clave: idNuevo(12), nombre: limpiar(nombre, 28) || 'Sala', ip: opciones.ip ?? '',
-    estado: 'esperando', sim: new Simulacion((Math.random() * 1e9) | 0),
+    estado: 'esperando', sim: Object.assign(new Simulacion((Math.random() * 1e9) | 0), { revanchaSola: false }),
     puestos: tipos.map((t) => ({
       tipo: t === 'ia' ? 'ia' : 'humano', abierto: t === 'abierto', token: t === 'ia' || t === 'abierto' ? null : idNuevo(8),
       nombre: '', ws: null, llego: false, mando: mandoVacio(),
@@ -112,6 +112,7 @@ const listos = (s) => s.puestos.every((p) => p.tipo === 'ia' || p.llego);
 // Mandan en la sala su dueño (quien la creó, o quien entra con ADMIN_CLAVE) y quien lleva la cámara.
 const poder = (ws) => ws.anfitrion || (ws.sala && ws.sala.camara === ws);
 // Si alguno de ellos está mirando (sin gallo), es quien da la salida de la pelea.
+const alguienManda = (s) => { for (const ws of s.conexiones) if (poder(ws)) return true; return false; };
 const adminMirando = (s) => { for (const ws of s.conexiones) if (poder(ws) && ws.puesto === null) return true; return false; };
 const vistaTorneo = (t) => t && {
   jugadores: t.jugadores.map((j) => ({ nombre: j.nombre, fuera: !j.ws })),
@@ -222,13 +223,14 @@ function cancelarTorneo(s) {
 }
 
 function iniciar(s) {
-  s.estado = 'pelea';
+  s.estado = 'pelea'; s.terminada = false; s.finEn = 0;
   s.cerebros = [cerebroNuevo(), cerebroNuevo()];
   s.sim.nuevaPelea();
 }
 // Con todos los jugadores dentro, la pelea arranca sola… salvo que haya un admin mirando: entonces la inicia él.
+// Tras una pelea terminada la sala espera a que quien manda dé otra salida (si no queda nadie que mande, arranca sola).
 function revisarInicio(s) {
-  if (s.estado === 'esperando' && listos(s) && !adminMirando(s)) iniciar(s);
+  if (s.estado === 'esperando' && listos(s) && !adminMirando(s) && !(s.terminada && alguienManda(s))) iniciar(s);
 }
 
 function entrar(ws, m) {
@@ -343,9 +345,10 @@ function tic() {
   const ahora = Date.now();
   for (const s of salas.values()) {
     if (!s.conexiones.size) { if (ahora - s.vaciaDesde > VACIA_MS) salas.delete(s.id); continue; }
-    if (s.finEn && ahora >= s.finEn) {              // terminó un partido de campeonato: pasa el ganador y se arma el siguiente
+    if (s.finEn && ahora >= s.finEn) {              // terminó la pelea: en campeonato pasa el ganador y se arma el siguiente; si no, todos vuelven a la sala
       const t = s.torneo, p = t?.actual && t.rondas[t.actual.r][t.actual.k];
       if (p) cerrarPartido(s, s.ganoPuesto === 0 ? p.a : p.b);
+      else { s.estado = 'esperando'; s.terminada = true; }
       s.finEn = 0; anunciarSala(s);
     }
     if (s.estado !== 'pelea') continue;
@@ -360,7 +363,7 @@ function tic() {
     sim.paso();
     const ev = sim.eventos.splice(0);
     for (const e of ev) {
-      if (e.tipo === 'victoria' && s.torneo?.actual && !s.finEn) { s.ganoPuesto = e.ganador; s.finEn = ahora + 6000; }   // antes de que la simulación arranque la revancha sola
+      if (e.tipo === 'victoria' && !s.finEn) { s.ganoPuesto = e.ganador; s.finEn = ahora + 6000; }   // unos segundos para ver el resultado
       if (e.tipo === 'nueva_pelea') s.cerebros.forEach((c) => { c.sec++; c.nota = ''; c.historial.length = 0; c.bitacora.length = 0; });
       s.cerebros.forEach((c, i) => {
         const texto = describirEvento(e, i);
@@ -481,7 +484,7 @@ wss.on('connection', (ws) => {
     else if (m.t === 'mando') recibirMando(ws, m.m);
     else if (m.t === 'evento') { if (poder(ws)) lanzarEvento(ws.sala, String(m.nombre), ws.nombre); }
     else if (m.t === 'iniciar') { const s = ws.sala; if (poder(ws) && s.estado === 'esperando' && listos(s)) { iniciar(s); anunciarSala(s); } }
-    else if (m.t === 'revancha') { if (poder(ws) && ws.sala.estado === 'pelea' && !ws.sala.torneo) ws.sala.sim.nuevaPelea(); }
+    else if (m.t === 'revancha') { if (poder(ws) && ws.sala.estado === 'pelea' && !ws.sala.torneo) { ws.sala.finEn = 0; ws.sala.sim.nuevaPelea(); } }
     else if (m.t === 'camara' || m.t === 'sentar' || m.t === 'levantar' || m.t === 'puesto' || m.t === 'participa') gestionar(ws, m);
     else if (m.t === 'torneo') {
       const s = ws.sala;

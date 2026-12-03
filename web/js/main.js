@@ -772,8 +772,8 @@ $('#abrir-sala').addEventListener('click', () => { pintarSala(false); $('#espera
 $('#espera-cerrar').addEventListener('click', () => $('#espera').classList.remove('abierto'));
 $('#espera-iniciar').addEventListener('click', () => enviar({ t: 'iniciar' }));
 
-// ───────────── Menús: título → nombre → gallo → menú principal → salas / crear / campeonato ─────────────
-const menu = { gallo: 0, invitacion: null, tipo: 'normal', pantalla: 'titulo', trasNombre: 'gallo', soloTorneos: false };
+// ───────────── Menús: título → nombre → menú principal → (elegir gallo) → pelea rápida / salas / campeonato ─────────────
+const menu = { gallo: 0, invitacion: null, tipo: 'normal', pantalla: 'titulo', trasNombre: 'principal', trasGallo: 'local', soloTorneos: false };   // trasGallo: a dónde se va al confirmar el gallo
 const PANTALLAS = ['titulo', 'nombre', 'gallo', 'principal', 'salas', 'crear', 'torneo', 'opciones', 'cerebros'];
 const retrato = (i) => Object.assign(new Image(), { src: `arte/${i ? 'zafiro' : 'brasa'}.png`, alt: '', className: 'retrato-img', draggable: false });
 const tono = (i) => (i ? 'tono-azul' : 'tono-rojo');
@@ -814,18 +814,19 @@ function pintarInvitacion() {
 }
 function pintarGallos() {
   document.querySelectorAll('.carta').forEach((c) => c.classList.toggle('activo', (c.dataset.gallo === '' ? null : +c.dataset.gallo) === menu.gallo));
+  $('#g-volver').hidden = !!menu.invitacion;
+  $('#g-confirmar').textContent = menu.invitacion ? 'Entrar a la sala' : menu.trasGallo !== 'local' ? 'Continuar ►' : menu.gallo === null ? 'Ver la pelea' : '⚔ Iniciar pelea';
 }
 function pintarPerfil() {
   $('#perfil-nombre').textContent = miNombre();
   const hueco = $('[data-retrato-perfil]');
   hueco.textContent = ''; hueco.className = tono(menu.gallo ?? 0); hueco.append(retrato(menu.gallo ?? 0));
-  $('#m-local span').textContent = menu.gallo === null ? 'Ver pelear a la IA' : 'Pelea rápida';
 }
 
 // Título: cualquier tecla o clic. Quien ya tiene nombre guardado va directo al menú.
 function pasarTitulo() {
   if (menu.pantalla !== 'titulo' || !enMenu()) return;
-  if (menu.invitacion || !localStorage.getItem('coliseo.nombre')) { menu.trasNombre = 'gallo'; ir('nombre'); } else ir('principal');
+  if (menu.invitacion || !localStorage.getItem('coliseo.nombre')) { menu.trasNombre = menu.invitacion ? 'gallo' : 'principal'; ir('nombre'); } else ir('principal');
 }
 $('#p-titulo').addEventListener('click', pasarTitulo);
 addEventListener('keydown', (e) => { if (menu.pantalla === 'titulo' && enMenu() && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); pasarTitulo(); } });
@@ -849,23 +850,27 @@ document.querySelectorAll('.carta').forEach((c) => {
 $('#g-confirmar').addEventListener('click', () => {
   localStorage.setItem('coliseo.gallo', menu.gallo ?? '');
   const inv = menu.invitacion;
-  if (!inv) { ir('principal'); return; }
+  if (!inv) {
+    if (menu.trasGallo === 'local') { $('#menu').classList.remove('abierto'); $('#m-error').textContent = ''; fijarJugador(menu.gallo); } else ir(menu.trasGallo);
+    return;
+  }
   let guardada = null; try { guardada = JSON.parse(sessionStorage.getItem('coliseo.sala')); } catch { /* nada guardado */ }
   if (guardada?.id === inv.sala) { red.enlaces = guardada.enlaces ?? []; conectar(inv.sala, guardada.mia); return; }   // es tu propia sala
   red.enlaces = []; conectar(inv.sala, menu.gallo === null ? {} : { puesto: menu.gallo });
 });
 
 // Menú principal y opciones
-$('#m-local').addEventListener('click', () => { $('#menu').classList.remove('abierto'); $('#m-error').textContent = ''; fijarJugador(menu.gallo); });
-$('#m-salas').addEventListener('click', () => { menu.soloTorneos = false; ir('salas'); });
-$('#m-torneo').addEventListener('click', () => ir('torneo'));
+// El gallo se elige al entrar a jugar, no al llegar: pelea rápida, salas y campeonato pasan primero por esa pantalla.
+const elegirGallo = (destino) => { menu.trasGallo = destino; ir('gallo'); };
+$('#m-local').addEventListener('click', () => elegirGallo('local'));
+$('#m-salas').addEventListener('click', () => { menu.soloTorneos = false; elegirGallo('salas'); });
+$('#m-torneo').addEventListener('click', () => elegirGallo('torneo'));
 $('#m-opciones').addEventListener('click', () => ir('opciones'));
 $('#perfil').addEventListener('click', () => ir('opciones'));
 $('#admin-entrar').addEventListener('click', () => { menu.soloTorneos = false; ir('salas'); });
 $('#m-controles').addEventListener('click', () => $('#controles').classList.add('abierto'));
 $('#controles-cerrar').addEventListener('click', () => { if (capturando) terminarCaptura(undefined); $('#controles').classList.remove('abierto'); });
 $('#o-nombre').addEventListener('click', () => { menu.trasNombre = 'principal'; ir('nombre'); });
-$('#o-gallo').addEventListener('click', () => ir('gallo'));
 $('#o-chuleta').addEventListener('click', abrirChuleta);
 
 // ───────────── Cerebros: modelo y clave propios por gallo (solo pelea local) ─────────────
@@ -1080,6 +1085,7 @@ function cuadro(ahora) {
     golpeSeco = Math.max(0, golpeSeco - dtReal);
     if (golpeSeco <= 0) acum += dtReal * (camaraLenta > 0 ? 0.3 : 1);
     let n = 0;
+    sim.revanchaSola = jugador === null;   // con alguien jugando, el resultado espera a que elija
     while (acum >= CFG.DT && n < 4) { sim.paso(); procesarEventos(); acum -= CFG.DT; n++; }
     if (n === 4) acum = 0;
     agentes.forEach((a) => a.tic(ahora));

@@ -140,6 +140,7 @@ export class Simulacion {
     this.idAtaque = 0; this.idPeligro = 0;
     this.eventos = [];           // el árbitro los vacía cada tick
     this.gallos = [crearGallo(0), crearGallo(1)];
+    this.revanchaSola = true;    // al acabar una pelea arranca otra sola (el espectáculo de fondo); las salas y quien juega la apagan
     this.nuevaPelea();
   }
 
@@ -215,7 +216,7 @@ export class Simulacion {
           if (g !== null && this.marcador[g] >= CFG.RONDAS_PARA_GANAR) {
             this.fase = 'fin'; this.faseT = 7; this.emitir('victoria', { ganador: g });
           } else this.iniciarRonda();
-        } else if (this.fase === 'fin') this.nuevaPelea();
+        } else if (this.fase === 'fin' && this.revanchaSola) this.nuevaPelea();   // si no, se queda en el resultado hasta que alguien pida otra
       }
     }
   }
