@@ -1,336 +1,336 @@
-// Cliente. Tiene dos modos:
-//   local  – la pelea corre en este navegador: árbitro, agentes aislados y visor.
-//   online – la pelea corre en el servidor; aquí solo se dibuja el estado que llega
-//            y se envían los controles del gallo que te toca.
-import { Simulacion, CFG, ATAQUES, HABILIDADES, PERFILES, ARENA, EVENTOS, FURIA_MAX, COMBOS, NOMBRE_ATAQUE } from './sim.js';
-import { observar, validarDecision, describirEvento } from './protocolo.js';
-import { Escena } from './escena.js';
+// Client. It has two modes:
+//   local  – the fight runs in this browser: referee, isolated agents and viewer.
+//   online – the fight runs on the server; here we only draw the state that arrives
+//            and send the controls of the rooster you got.
+import { Simulation, CFG, ATTACKS, ABILITIES, PROFILES, ARENA, EVENTS, RAGE_MAX, COMBOS, ATTACK_NAME } from './sim.js';
+import { observe, validateDecision, describeEvent } from './protocol.js';
+import { GameScene } from './scene.js';
 
-const GALLOS = [
+const ROOSTERS = [
   {
-    nombre: 'Brasa', estilo: 'agresivo',
-    paleta: { cuerpo: 0xc9241c, pecho: 0xe2401c, cuello: 0xd92a1c, punta: 0xffa62a, pechera: 0xf0641e, pecheraPunta: 0xffc83c, cresta: 0xe02a1a, crestaPunta: 0xff8a1e,
-      cara: 0xb81c1c, barba: 0xd0261e, cola: 0xc4201a, cola2: 0xe8501c, colaPunta: 0xffb02e, equipo: 0xff5a3c, brillo: 0xff5a1e },
-    corte: { fondo: 'linear-gradient(100deg,#ff1f1a 0%,#ff8a00 55%,#ffe44a 100%)', iris: '#ffe23c', pluma: '#c8472f', pluma2: '#8f2a1c' },
+    name: 'Brasa', style: 'aggressive',
+    palette: { body: 0xc9241c, chest: 0xe2401c, neck: 0xd92a1c, tip: 0xffa62a, bib: 0xf0641e, bibTip: 0xffc83c, comb: 0xe02a1a, combTip: 0xff8a1e,
+      face: 0xb81c1c, wattle: 0xd0261e, tail: 0xc4201a, tail2: 0xe8501c, tailTip: 0xffb02e, team: 0xff5a3c, glow: 0xff5a1e },
+    cutIn: { background: 'linear-gradient(100deg,#ff1f1a 0%,#ff8a00 55%,#ffe44a 100%)', iris: '#ffe23c', feather: '#c8472f', feather2: '#8f2a1c' },
   },
   {
-    nombre: 'Zafiro', estilo: 'tactico',
-    paleta: { cuerpo: 0x1f66d8, pecho: 0xe4ecf8, cuello: 0x2478ea, punta: 0x6cc4ff, pechera: 0xf2f6fc, pecheraPunta: 0xb9cdea, cresta: 0x2a7af0, crestaPunta: 0x7fd2ff,
-      cara: 0x1850b4, barba: 0x1c58c4, cola: 0x1a50c0, cola2: 0x12389a, colaPunta: 0x66c0ff, equipo: 0x3c8bff, brillo: 0x4fb4ff },
-    corte: { fondo: 'linear-gradient(100deg,#1b2cff 0%,#18b4ff 55%,#b8fff2 100%)', iris: '#7cf0ff', pluma: '#eef2f8', pluma2: '#aab8d0' },
+    name: 'Zafiro', style: 'tactical',
+    palette: { body: 0x1f66d8, chest: 0xe4ecf8, neck: 0x2478ea, tip: 0x6cc4ff, bib: 0xf2f6fc, bibTip: 0xb9cdea, comb: 0x2a7af0, combTip: 0x7fd2ff,
+      face: 0x1850b4, wattle: 0x1c58c4, tail: 0x1a50c0, tail2: 0x12389a, tailTip: 0x66c0ff, team: 0x3c8bff, glow: 0x4fb4ff },
+    cutIn: { background: 'linear-gradient(100deg,#1b2cff 0%,#18b4ff 55%,#b8fff2 100%)', iris: '#7cf0ff', feather: '#eef2f8', feather2: '#aab8d0' },
   },
 ];
 
 const $ = (s) => document.querySelector(s);
-const crear = (etiqueta, props = {}, ...hijos) => { const el = Object.assign(document.createElement(etiqueta), props); el.append(...hijos); return el; };
+const create = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 
 // ───────────── Balance ─────────────
-// Tres capas, de menor a mayor prioridad: valores por defecto del código,
-// web/balance.json y los ajustes hechos en el panel (guardados en este navegador).
-// En una sala en línea mandan los números del servidor (código + balance.json).
-const BALANCE = { general: CFG, ataques: ATAQUES, habilidades: HABILIDADES, gallos: PERFILES, arena: ARENA };
-const NO_AJUSTABLE = new Set(['R', 'RADIO', 'DT', 'SALTOS_MAX', 'RONDAS_PARA_GANAR', 'nombre']);
-const CLAVE_LOCAL = 'coliseo.balance';
-function fundir(destino, origen) {
-  if (!origen || typeof origen !== 'object') return;
-  for (const k of Object.keys(origen)) {
-    if (!(k in destino) || NO_AJUSTABLE.has(k)) continue;
-    if (typeof destino[k] === 'object') fundir(destino[k], origen[k]);
-    else if (typeof destino[k] === 'number' && Number.isFinite(origen[k])) destino[k] = origen[k];
+// Three layers, from lowest to highest priority: the code's default values,
+// web/balance.json and the tweaks made in the panel (saved in this browser).
+// In an online room the server's numbers rule (code + balance.json).
+const BALANCE = { general: CFG, attacks: ATTACKS, abilities: ABILITIES, roosters: PROFILES, arena: ARENA };
+const NOT_TUNABLE = new Set(['R', 'RADIUS', 'DT', 'MAX_JUMPS', 'ROUNDS_TO_WIN', 'name']);
+const LOCAL_KEY = 'coliseum.balance';
+function merge(target, source) {
+  if (!source || typeof source !== 'object') return;
+  for (const k of Object.keys(source)) {
+    if (!(k in target) || NOT_TUNABLE.has(k)) continue;
+    if (typeof target[k] === 'object') merge(target[k], source[k]);
+    else if (typeof target[k] === 'number' && Number.isFinite(source[k])) target[k] = source[k];
   }
 }
-try { fundir(BALANCE, await (await fetch('balance.json')).json()); } catch { /* sin archivo: valores por defecto */ }
-const BALANCE_ARCHIVO = structuredClone(BALANCE);
-try { fundir(BALANCE, JSON.parse(localStorage.getItem(CLAVE_LOCAL))); } catch { /* ajustes locales ilegibles: se ignoran */ }
+try { merge(BALANCE, await (await fetch('balance.json')).json()); } catch { /* no file: default values */ }
+const BALANCE_FILE = structuredClone(BALANCE);
+try { merge(BALANCE, JSON.parse(localStorage.getItem(LOCAL_KEY))); } catch { /* unreadable local tweaks: ignored */ }
 
-const sim = new Simulacion((Math.random() * 1e9) | 0);
-const paletas = GALLOS.map((g) => g.paleta);
-const escena = new Escena($('#lienzo'), paletas, $('#flotantes'));
+const sim = new Simulation((Math.random() * 1e9) | 0);
+const palettes = ROOSTERS.map((g) => g.palette);
+const gameScene = new GameScene($('#canvas'), palettes, $('#floaters'));
 
-let modo = 'local';            // 'local' | 'online'
-let jugador = null;            // índice del gallo que controlas, o null si solo miras
-const red = { ws: null, sala: null, puesto: null, anfitrion: false, enlaces: [], tSnap: 0 };
+let mode = 'local';            // 'local' | 'online'
+let player = null;             // index of the rooster you control, or null if you only watch
+const net = { ws: null, room: null, seat: null, host: false, links: [], tSnap: 0 };
 
-class Agente {
+class Agent {
   constructor(i) {
-    this.i = i; this.limite = 7000; this.pendiente = null; this.ultimoFin = 0; this.sec = 0; this.bitacora = [];
-    this.info = { cerebro: 'instinto', modelo: null, ms: 0, pensamiento: '', decision: null, error: null, n: 0 };
-    this.worker = new Worker(new URL('./agente.worker.js', import.meta.url), { type: 'module' });
-    this.worker.onmessage = (ev) => this.recibir(ev.data);
-    this.worker.onerror = (e) => { this.info.error = 'El agente falló al arrancar.'; console.error('agente', i, e.message); pintarMente(i); };
-    this.worker.postMessage({ tipo: 'config', cfg: { indice: i, estilo: GALLOS[i].estilo } });
+    this.i = i; this.timeout = 7000; this.pending = null; this.lastEnd = 0; this.seq = 0; this.log = [];
+    this.info = { brain: 'instinct', model: null, ms: 0, thought: '', decision: null, error: null, n: 0 };
+    this.worker = new Worker(new URL('./agent.worker.js', import.meta.url), { type: 'module' });
+    this.worker.onmessage = (ev) => this.receive(ev.data);
+    this.worker.onerror = (e) => { this.info.error = 'El agente falló al arrancar.'; console.error('agent', i, e.message); renderMind(i); };
+    this.worker.postMessage({ type: 'config', cfg: { index: i, style: ROOSTERS[i].style } });
   }
 
-  recibir(m) {
-    if (m.tipo === 'estado') {
-      this.info.modelo = m.llm ? m.modelo : null;
-      pintarServidor();
-    } else if (m.tipo === 'decision') {
-      if (!this.pendiente || m.id !== this.pendiente.id) return;   // respuesta vieja: se ignora
-      this.pendiente = null; this.ultimoFin = performance.now();
-      if (modo !== 'local') return;
-      const d = validarDecision(m.decision);
+  receive(m) {
+    if (m.type === 'status') {
+      this.info.model = m.llm ? m.model : null;
+      renderServer();
+    } else if (m.type === 'decision') {
+      if (!this.pending || m.id !== this.pending.id) return;   // stale reply: ignored
+      this.pending = null; this.lastEnd = performance.now();
+      if (mode !== 'local') return;
+      const d = validateDecision(m.decision);
       this.info.error = m.error ?? (d ? null : 'Decisión inválida: descartada.');
-      if (d && sim.fase === 'pelea') {
-        const { pensamiento, ...tactica } = d;
-        sim.gallos[this.i].decision = tactica;
-        Object.assign(this.info, { cerebro: m.cerebro, ms: m.ms, pensamiento, decision: tactica, n: this.info.n + 1 });
+      if (d && sim.phase === 'fight') {
+        const { thought, ...tactic } = d;
+        sim.roosters[this.i].decision = tactic;
+        Object.assign(this.info, { brain: m.brain, ms: m.ms, thought, decision: tactic, n: this.info.n + 1 });
       }
     }
-    pintarMente(this.i);
+    renderMind(this.i);
   }
 
-  // propio: { proveedor, clave, modelo } para pensar con la clave del usuario, o null para volver al servidor.
-  configurar(propio) {
-    this.limite = propio ? 27000 : 7000;      // los modelos grandes tardan más en decidir
-    this.pendiente = null; this.info.error = null;
-    this.worker.postMessage({ tipo: 'config', cfg: { propio } });
+  // own: { provider, key, model } to think with the user's key, or null to go back to the server.
+  configure(own) {
+    this.timeout = own ? 27000 : 7000;      // big models take longer to decide
+    this.pending = null; this.info.error = null;
+    this.worker.postMessage({ type: 'config', cfg: { own } });
   }
 
-  tic(ahora) {
-    if (modo !== 'local' || sim.fase !== 'pelea' || this.i === jugador) return;   // al gallo de la persona no lo decide ningún agente
-    if (this.pendiente && ahora - this.pendiente.t > this.limite) this.pendiente = null;   // se colgó: seguimos
-    if (this.pendiente || ahora - this.ultimoFin < 150) return;
-    this.pendiente = { id: ++this.sec, t: ahora };
-    this.worker.postMessage({ tipo: 'observar', id: this.sec, obs: observar(sim, this.i, this.bitacora) });
+  tick(now) {
+    if (mode !== 'local' || sim.phase !== 'fight' || this.i === player) return;   // no agent decides for the person's rooster
+    if (this.pending && now - this.pending.t > this.timeout) this.pending = null;   // it hung: we move on
+    if (this.pending || now - this.lastEnd < 150) return;
+    this.pending = { id: ++this.seq, t: now };
+    this.worker.postMessage({ type: 'observe', id: this.seq, obs: observe(sim, this.i, this.log) });
   }
 }
-const agentes = [new Agente(0), new Agente(1)];
+const agents = [new Agent(0), new Agent(1)];
 
-// ───────────── Controles: una persona maneja un gallo con el teclado ─────────────
-const mando = { mx: 0, mz: 0, bloquear: false, cargar: false, recargar: false, saltar: false, dash: false, ataque: null, ataqueT: 0, habilidad: null };
-const pulsadas = new Set();
+// ───────────── Controls: a person drives a rooster with the keyboard ─────────────
+const input = { mx: 0, mz: 0, block: false, charge: false, recharge: false, jump: false, dash: false, attack: null, attackT: 0, ability: null };
+const pressed = new Set();
 
-// Cada acción admite hasta dos teclas o botones del mouse; se cambian en el panel Controles
-// y se guardan en este navegador. Los botones del mouse se llaman Mouse0 (izq), Mouse1 (medio), Mouse2 (der)…
-const ACCIONES = {
-  adelante: ['Avanzar', ['KeyW', 'ArrowUp']], atras: ['Retroceder', ['KeyS', 'ArrowDown']],
-  izquierda: ['Izquierda', ['KeyA', 'ArrowLeft']], derecha: ['Derecha', ['KeyD', 'ArrowRight']],
-  saltar: ['Salto (x2)', ['Space']], dash: ['Dash', ['ShiftLeft', 'ShiftRight']],
-  pico: ['Pico (golpe rápido)', ['Mouse0', 'KeyJ']], garras: ['Garras (golpe fuerte)', ['Mouse2', 'KeyK']],
-  bloquear: ['Escudo (mantener)', ['KeyE', 'KeyL']], recargar: ['Recargar (mantener)', ['KeyR']],
-  basica: ['Habilidad', ['Digit1', 'KeyU']], definitiva: ['Definitiva', ['Digit2', 'KeyI']],
-  trance: ['Trance', ['Digit3', 'KeyO']], cargar: ['Cargar rayo (mantener)', ['Digit4', 'KeyH']],
-  fijar: ['Fijar / soltar la mira', ['KeyQ', 'Mouse1']],
+// Each action takes up to two keys or mouse buttons; they are changed in the Controls panel
+// and saved in this browser. Mouse buttons are called Mouse0 (left), Mouse1 (middle), Mouse2 (right)…
+const ACTIONS = {
+  forward: ['Avanzar', ['KeyW', 'ArrowUp']], back: ['Retroceder', ['KeyS', 'ArrowDown']],
+  left: ['Izquierda', ['KeyA', 'ArrowLeft']], right: ['Derecha', ['KeyD', 'ArrowRight']],
+  jump: ['Salto (x2)', ['Space']], dash: ['Dash', ['ShiftLeft', 'ShiftRight']],
+  peck: ['Pico (golpe rápido)', ['Mouse0', 'KeyJ']], claws: ['Garras (golpe fuerte)', ['Mouse2', 'KeyK']],
+  block: ['Escudo (mantener)', ['KeyE', 'KeyL']], recharge: ['Recargar (mantener)', ['KeyR']],
+  basic: ['Habilidad', ['Digit1', 'KeyU']], ultimate: ['Definitiva', ['Digit2', 'KeyI']],
+  trance: ['Trance', ['Digit3', 'KeyO']], charge: ['Cargar rayo (mantener)', ['Digit4', 'KeyH']],
+  lock: ['Fijar / soltar la mira', ['KeyQ', 'Mouse1']],
 };
-const CLAVE_CONTROLES = 'coliseo.controles';
-const controles = { teclas: {}, sens: 1, invertirY: false };
-function controlesPorDefecto() {
-  for (const [a, [, teclas]] of Object.entries(ACCIONES)) controles.teclas[a] = [...teclas];
-  controles.sens = 1; controles.invertirY = false;
+const CONTROLS_KEY = 'coliseum.controls';
+const controls = { keys: {}, sens: 1, invertY: false };
+function defaultControls() {
+  for (const [a, [, keys]] of Object.entries(ACTIONS)) controls.keys[a] = [...keys];
+  controls.sens = 1; controls.invertY = false;
 }
-controlesPorDefecto();
+defaultControls();
 try {
-  const g = JSON.parse(localStorage.getItem(CLAVE_CONTROLES));
-  for (const a of Object.keys(ACCIONES)) {
-    if (Array.isArray(g?.teclas?.[a])) controles.teclas[a] = g.teclas[a].filter((c) => typeof c === 'string').slice(0, 2);
+  const g = JSON.parse(localStorage.getItem(CONTROLS_KEY));
+  for (const a of Object.keys(ACTIONS)) {
+    if (Array.isArray(g?.keys?.[a])) controls.keys[a] = g.keys[a].filter((c) => typeof c === 'string').slice(0, 2);
   }
-  if (Number.isFinite(g?.sens)) controles.sens = Math.max(0.2, Math.min(3, g.sens));
-  controles.invertirY = !!g?.invertirY;
-} catch { /* nada guardado: valores por defecto */ }
-const guardarControles = () => localStorage.setItem(CLAVE_CONTROLES, JSON.stringify(controles));
+  if (Number.isFinite(g?.sens)) controls.sens = Math.max(0.2, Math.min(3, g.sens));
+  controls.invertY = !!g?.invertY;
+} catch { /* nothing saved: default values */ }
+const saveControls = () => localStorage.setItem(CONTROLS_KEY, JSON.stringify(controls));
 
-const NOMBRE_TECLA = {
+const KEY_NAME = {
   Mouse0: 'Clic izq', Mouse1: 'Clic medio', Mouse2: 'Clic der', Mouse3: 'Mouse 4', Mouse4: 'Mouse 5',
   Space: 'Espacio', ShiftLeft: 'Shift', ShiftRight: 'Shift der', ControlLeft: 'Ctrl', ControlRight: 'Ctrl der', AltLeft: 'Alt', AltRight: 'Alt der',
   ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Tab: 'Tab', Enter: 'Enter', CapsLock: 'Bloq Mayús',
 };
-const nombreTecla = (c) => NOMBRE_TECLA[c] ?? c.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
-const teclaDe = (accion) => nombreTecla(controles.teclas[accion][0] ?? controles.teclas[accion][1] ?? '—');
-const activa = (accion) => controles.teclas[accion].some((c) => pulsadas.has(c));
-const accionesDe = (codigo) => Object.keys(ACCIONES).filter((a) => controles.teclas[a].includes(codigo));
+const keyName = (c) => KEY_NAME[c] ?? c.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
+const keyOf = (action) => keyName(controls.keys[action][0] ?? controls.keys[action][1] ?? '—');
+const isDown = (action) => controls.keys[action].some((c) => pressed.has(c));
+const actionsOf = (code) => Object.keys(ACTIONS).filter((a) => controls.keys[a].includes(code));
 
-const escribiendo = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName);
-const enMenu = () => $('#menu').classList.contains('abierto');
-const mouseCapturado = () => document.pointerLockElement === $('#lienzo');
-let capturando = null;   // casilla del panel Controles que espera una tecla nueva
+const typing = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName);
+const inMenu = () => $('#menu').classList.contains('open');
+const mouseCaptured = () => document.pointerLockElement === $('#canvas');
+let capturing = null;   // slot of the Controls panel waiting for a new key
 
-// Una tecla o botón recién pulsado: dispara las acciones de un solo toque.
-function pulsar(codigo) {
-  pulsadas.add(codigo);
-  for (const a of accionesDe(codigo)) {
-    if (a === 'saltar') mando.saltar = true;
-    else if (a === 'dash') mando.dash = true;
-    else if (a === 'pico' || a === 'garras') { mando.ataque = a; mando.ataqueT = performance.now(); }   // se recuerda un instante para encadenar combos
-    else if (a === 'basica' || a === 'definitiva' || a === 'trance') mando.habilidad = a;
-    else if (a === 'fijar') alternarMira();
+// A key or button just pressed: fires the one-shot actions.
+function press(code) {
+  pressed.add(code);
+  for (const a of actionsOf(code)) {
+    if (a === 'jump') input.jump = true;
+    else if (a === 'dash') input.dash = true;
+    else if (a === 'peck' || a === 'claws') { input.attack = a; input.attackT = performance.now(); }   // remembered for an instant to chain combos
+    else if (a === 'basic' || a === 'ultimate' || a === 'trance') input.ability = a;
+    else if (a === 'lock') toggleLock();
   }
 }
 addEventListener('keydown', (e) => {
-  if (jugador === null || escribiendo(e) || enMenu() || capturando) return;
-  const mias = accionesDe(e.code);
-  if (mias.length && !e.ctrlKey && !e.metaKey) e.preventDefault();   // que Espacio o Tab no muevan la página
+  if (player === null || typing(e) || inMenu() || capturing) return;
+  const mine = actionsOf(e.code);
+  if (mine.length && !e.ctrlKey && !e.metaKey) e.preventDefault();   // so Space or Tab do not move the page
   if (e.repeat) return;
-  pulsar(e.code);
+  press(e.code);
 });
-addEventListener('keyup', (e) => pulsadas.delete(e.code));
-addEventListener('blur', () => pulsadas.clear());
+addEventListener('keyup', (e) => pressed.delete(e.code));
+addEventListener('blur', () => pressed.clear());
 
-// Mouse: un clic en la arena lo captura (Esc lo suelta). Capturado, mueve la cámara y sus botones son acciones.
-const lienzo = $('#lienzo');
-lienzo.addEventListener('mousedown', (e) => {
-  if (jugador === null || enMenu()) return;
-  if (!mouseCapturado()) { lienzo.requestPointerLock?.(); return; }
+// Mouse: a click on the arena captures it (Esc releases it). Captured, it moves the camera and its buttons are actions.
+const canvas = $('#canvas');
+canvas.addEventListener('mousedown', (e) => {
+  if (player === null || inMenu()) return;
+  if (!mouseCaptured()) { canvas.requestPointerLock?.(); return; }
   e.preventDefault();
-  pulsar(`Mouse${e.button}`);
+  press(`Mouse${e.button}`);
 });
-addEventListener('mouseup', (e) => pulsadas.delete(`Mouse${e.button}`));
-lienzo.addEventListener('contextmenu', (e) => { if (jugador !== null) e.preventDefault(); });
+addEventListener('mouseup', (e) => pressed.delete(`Mouse${e.button}`));
+canvas.addEventListener('contextmenu', (e) => { if (player !== null) e.preventDefault(); });
 addEventListener('mousemove', (e) => {
-  if (!mouseCapturado() || jugador === null) return;
-  const k = 0.0026 * controles.sens;
-  escena.girarJugador(e.movementX * k, e.movementY * k * (controles.invertirY ? -1 : 1));
+  if (!mouseCaptured() || player === null) return;
+  const k = 0.0026 * controls.sens;
+  gameScene.rotatePlayer(e.movementX * k, e.movementY * k * (controls.invertY ? -1 : 1));
 });
-lienzo.addEventListener('wheel', (e) => {
-  if (jugador === null || escena.modo !== 'jugador') return;
-  e.preventDefault(); escena.acercarJugador(e.deltaY > 0 ? 1.1 : 0.9);
+canvas.addEventListener('wheel', (e) => {
+  if (player === null || gameScene.mode !== 'player') return;
+  e.preventDefault(); gameScene.zoomPlayer(e.deltaY > 0 ? 1.1 : 0.9);
 }, { passive: false });
 document.addEventListener('pointerlockchange', () => {
-  if (!mouseCapturado()) ['Mouse0', 'Mouse1', 'Mouse2', 'Mouse3', 'Mouse4'].forEach((c) => pulsadas.delete(c));
-  pintarAyuda();
+  if (!mouseCaptured()) ['Mouse0', 'Mouse1', 'Mouse2', 'Mouse3', 'Mouse4'].forEach((c) => pressed.delete(c));
+  renderHelp();
 });
-const soltarMouse = () => { if (document.pointerLockElement) document.exitPointerLock(); };
+const releaseMouse = () => { if (document.pointerLockElement) document.exitPointerLock(); };
 
-function alternarMira() {
-  if (jugador === null) return;
-  if (escena.modo !== 'jugador') camaraDeJugador();   // venías de una cámara de espectador
-  else escena.jug.fijada = !escena.jug.fijada;
-  pintarAyuda();
+function toggleLock() {
+  if (player === null) return;
+  if (gameScene.mode !== 'player') usePlayerCamera();   // you were coming from a spectator camera
+  else gameScene.player.locked = !gameScene.player.locked;
+  renderHelp();
 }
-function camaraDeJugador() {
-  escena.camaraJugador(jugador);
-  document.querySelectorAll('[data-camara]').forEach((b) => b.classList.remove('activo'));
+function usePlayerCamera() {
+  gameScene.playerCamera(player);
+  document.querySelectorAll('[data-camera]').forEach((b) => b.classList.remove('active'));
 }
-function pintarAyuda() {
-  const el = $('#ayuda');
-  el.classList.toggle('jugando', jugador !== null);
-  if (jugador === null) { el.textContent = 'Arrastra para girar · rueda para acercar · clic derecho para desplazar · WASD para caminar · Q/E bajar y subir · F seguir la pelea'; return; }
-  const fijada = escena.modo === 'jugador' && escena.jug.fijada;
-  el.textContent = (mouseCapturado() ? 'Esc suelta el mouse' : 'Esc: menú · clic en la arena para usar el mouse')
-    + ` · Mira ${fijada ? 'fijada en el rival' : 'libre'} (${teclaDe('fijar')} la cambia) · rueda: acercar`;
-}
-
-// La tecla de cada habilidad, para tu barra de abajo.
-function pintarTeclasHab() {
-  [0, 1].forEach((i) => { for (const [k, a] of [['basica', 'basica'], ['definitiva', 'definitiva'], ['trance', 'trance'], ['carga', 'cargar']]) $(`#hab${i}${k}`).dataset.tecla = teclaDe(a); });
+function renderHelp() {
+  const el = $('#help');
+  el.classList.toggle('playing', player !== null);
+  if (player === null) { el.textContent = 'Arrastra para girar · rueda para acercar · clic derecho para desplazar · WASD para caminar · Q/E bajar y subir · F seguir la pelea'; return; }
+  const locked = gameScene.mode === 'player' && gameScene.player.locked;
+  el.textContent = (mouseCaptured() ? 'Esc suelta el mouse' : 'Esc: menú · clic en la arena para usar el mouse')
+    + ` · Mira ${locked ? 'fijada en el rival' : 'libre'} (${keyOf('lock')} la cambia) · rueda: acercar`;
 }
 
-function leerMando(ahora) {
-  if (jugador === null) return;
-  // Mover respecto a la cámara: avanzar va hacia donde miras.
-  const m = escena.camera.matrixWorld.elements;
+// The key of each ability, for your bottom bar.
+function renderAbilityKeys() {
+  [0, 1].forEach((i) => { for (const [k, a] of [['basic', 'basic'], ['ultimate', 'ultimate'], ['trance', 'trance'], ['charge', 'charge']]) $(`#ability${i}${k}`).dataset.key = keyOf(a); });
+}
+
+function readInput(now) {
+  if (player === null) return;
+  // Move relative to the camera: forward goes where you look.
+  const m = gameScene.camera.matrixWorld.elements;
   let fx = -m[8], fz = -m[10];
   const n = Math.hypot(fx, fz) || 1; fx /= n; fz /= n;
-  const t = (a) => (activa(a) ? 1 : 0);
-  const ad = t('adelante') - t('atras'), lat = t('derecha') - t('izquierda');
-  let mx = fx * ad - fz * lat, mz = fz * ad + fx * lat;
-  const largo = Math.hypot(mx, mz);
-  if (largo > 1) { mx /= largo; mz /= largo; }
-  mando.mx = mx; mando.mz = mz; mando.bloquear = activa('bloquear'); mando.cargar = activa('cargar'); mando.recargar = activa('recargar');
-  if (mando.ataque && ahora - mando.ataqueT > 450) mando.ataque = null;
+  const t = (a) => (isDown(a) ? 1 : 0);
+  const fwd = t('forward') - t('back'), lat = t('right') - t('left');
+  let mx = fx * fwd - fz * lat, mz = fz * fwd + fx * lat;
+  const len = Math.hypot(mx, mz);
+  if (len > 1) { mx /= len; mz /= len; }
+  input.mx = mx; input.mz = mz; input.block = isDown('block'); input.charge = isDown('charge'); input.recharge = isDown('recharge');
+  if (input.attack && now - input.attackT > 450) input.attack = null;
 }
 
-function fijarJugador(i, reiniciar = true) {
-  jugador = i;
-  if (modo === 'local') sim.gallos.forEach((g, k) => { g.humano = k === i; g.mando = k === i ? mando : null; });
-  Object.assign(mando, { mx: 0, mz: 0, bloquear: false, cargar: false, recargar: false, saltar: false, dash: false, ataque: null, habilidad: null });
-  pulsadas.clear();
-  document.body.classList.toggle('jugando', i !== null);   // la barra de abajo es solo del espectador
-  document.querySelectorAll('.lado').forEach((l, k) => l.classList.toggle('mio', k === i));
-  pintarTeclasHab();
-  if (i !== null) paneles.forEach((p) => $(p).classList.remove('abierto'));
-  escena.sinPaseo = i !== null;
-  if (i === null) { soltarMouse(); camara('libre'); } else camaraDeJugador();
-  pintarAyuda();
-  $('#jugar').textContent = i === null ? 'Jugar' : `Juegas con ${GALLOS[i].nombre}`;
-  $('#jugar').classList.toggle('activo', i !== null);
-  agentes.forEach((a) => pintarMente(a.i));
-  pintarNombres();
-  if (reiniciar && modo === 'local') sim.nuevaPelea();
+function setPlayer(i, restart = true) {
+  player = i;
+  if (mode === 'local') sim.roosters.forEach((g, k) => { g.human = k === i; g.input = k === i ? input : null; });
+  Object.assign(input, { mx: 0, mz: 0, block: false, charge: false, recharge: false, jump: false, dash: false, attack: null, ability: null });
+  pressed.clear();
+  document.body.classList.toggle('playing', i !== null);   // the bottom bar is for the spectator only
+  document.querySelectorAll('.side').forEach((l, k) => l.classList.toggle('mine', k === i));
+  renderAbilityKeys();
+  if (i !== null) panels.forEach((p) => $(p).classList.remove('open'));
+  gameScene.noRoam = i !== null;
+  if (i === null) { releaseMouse(); setCamera('free'); } else usePlayerCamera();
+  renderHelp();
+  $('#play').textContent = i === null ? 'Jugar' : `Juegas con ${ROOSTERS[i].name}`;
+  $('#play').classList.toggle('active', i !== null);
+  agents.forEach((a) => renderMind(a.i));
+  renderNames();
+  if (restart && mode === 'local') sim.newFight();
 }
 
-// ───────────── Marcador y paneles ─────────────
-const ETIQUETA = {
-  presionar: 'presiona', retroceder: 'retrocede', rodear_izquierda: 'rodea ←', rodear_derecha: 'rodea →',
-  mantener_distancia: 'guarda distancia', al_centro: 'al centro',
-  pico: 'pico', garras: 'garras', salto_garras: 'salto + garras', ninguno: 'sin ataque',
-  bloquear: 'bloquea', esquivar: 'esquiva', saltar: 'salta', contraatacar: 'contraataca', ninguna: 'sin defensa',
-  para_atacar: 'dash ofensivo', para_escapar: 'dash de escape', no: 'sin dash',
-  basica: '★ habilidad', definitiva: '★★ definitiva', trance: '★ trance', carga: '★ carga rayo',
+// ───────────── Scoreboard and panels ─────────────
+const LABEL = {
+  pressure: 'presiona', retreat: 'retrocede', circle_left: 'rodea ←', circle_right: 'rodea →',
+  keep_distance: 'guarda distancia', to_center: 'al centro',
+  peck: 'pico', claws: 'garras', jump_claws: 'salto + garras', no_attack: 'sin ataque',
+  block: 'bloquea', dodge: 'esquiva', jump: 'salta', counter: 'contraataca', none: 'sin defensa',
+  to_attack: 'dash ofensivo', to_escape: 'dash de escape', no: 'sin dash',
+  basic: '★ habilidad', ultimate: '★★ definitiva', trance: '★ trance', charge: '★ carga rayo',
 };
-// La chuleta de teclas se arma con los controles actuales. Los nombres de tecla se insertan como texto.
-function ayudaTeclas(destino) {
-  const k = (a) => crear('kbd', { textContent: teclaDe(a) });
-  const mover = ['adelante', 'izquierda', 'atras', 'derecha'].map((a) => teclaDe(a)).join('');
-  destino.textContent = '';
-  destino.append(
-    crear('kbd', { textContent: mover.length <= 4 ? mover : `${teclaDe('adelante')} ${teclaDe('izquierda')} ${teclaDe('atras')} ${teclaDe('derecha')}` }), ' correr · ', k('saltar'), ' salto (x2) · ', k('dash'), ' dash', crear('br'),
-    k('pico'), ' pico · ', k('garras'), ' garras · ', k('bloquear'), ' escudo · ', k('recargar'), ' mantener: recargar', crear('br'),
-    k('basica'), ' habilidad · ', k('definitiva'), ' definitiva · ', k('trance'), ' trance · ', k('cargar'), ' mantener: cargar rayo', crear('br'),
-    k('fijar'), ' fijar o soltar la mira',
+// The key cheat sheet is built from the current controls. Key names are inserted as text.
+function keysHelp(target) {
+  const k = (a) => create('kbd', { textContent: keyOf(a) });
+  const move = ['forward', 'left', 'back', 'right'].map((a) => keyOf(a)).join('');
+  target.textContent = '';
+  target.append(
+    create('kbd', { textContent: move.length <= 4 ? move : `${keyOf('forward')} ${keyOf('left')} ${keyOf('back')} ${keyOf('right')}` }), ' correr · ', k('jump'), ' salto (x2) · ', k('dash'), ' dash', create('br'),
+    k('peck'), ' pico · ', k('claws'), ' garras · ', k('block'), ' escudo · ', k('recharge'), ' mantener: recargar', create('br'),
+    k('basic'), ' habilidad · ', k('ultimate'), ' definitiva · ', k('trance'), ' trance · ', k('charge'), ' mantener: cargar rayo', create('br'),
+    k('lock'), ' fijar o soltar la mira',
   );
 }
 
-function pintarMente(i) {
-  const a = agentes[i].info, el = $(`#mente${i}`), puesto = modo === 'online' ? red.sala?.puestos[i] : null;
-  const cerebro = el.querySelector('.cerebro'), pensamiento = el.querySelector('.pensamiento'), tactica = el.querySelector('.tactica');
-  el.classList.toggle('jugador', i === jugador);
+function renderMind(i) {
+  const a = agents[i].info, el = $(`#mind${i}`), seat = mode === 'online' ? net.room?.seats[i] : null;
+  const brain = el.querySelector('.brain'), thought = el.querySelector('.thought'), tactic = el.querySelector('.tactic');
+  el.classList.toggle('player', i === player);
   el.querySelector('.error').textContent = '';
-  if (i === jugador) {
-    cerebro.textContent = 'Tú controlas este gallo'; cerebro.classList.add('ia');
-    ayudaTeclas(pensamiento);
-    tactica.textContent = '';
+  if (i === player) {
+    brain.textContent = 'Tú controlas este gallo'; brain.classList.add('ai');
+    keysHelp(thought);
+    tactic.textContent = '';
     for (const [s, r] of Object.entries(COMBOS)) {
-      tactica.append(crear('span', { className: 'combo' }, ...[...s].map((c) => crear('kbd', { textContent: teclaDe(c === 'L' ? 'pico' : 'garras') })), ` ${NOMBRE_ATAQUE[r]}`));
+      tactic.append(create('span', { className: 'combo' }, ...[...s].map((c) => create('kbd', { textContent: keyOf(c === 'L' ? 'peck' : 'claws') })), ` ${ATTACK_NAME[r]}`));
     }
     return;
   }
-  if (puesto?.tipo === 'humano') {
-    cerebro.textContent = `Jugador · ${puesto.nombre}`; cerebro.classList.add('ia');
-    pensamiento.textContent = puesto.conectado ? 'Lo controla desde su navegador.' : 'Sin conexión: mientras vuelve, pelea su instinto.';
-    tactica.textContent = '';
+  if (seat?.type === 'human') {
+    brain.textContent = `Jugador · ${seat.name}`; brain.classList.add('ai');
+    thought.textContent = seat.connected ? 'Lo controla desde su navegador.' : 'Sin conexión: mientras vuelve, pelea su instinto.';
+    tactic.textContent = '';
     return;
   }
-  cerebro.textContent = a.modelo
-    ? (a.cerebro === 'llm' ? `IA · ${a.modelo} · ${a.ms} ms` : 'IA en pausa · instinto')
+  brain.textContent = a.model
+    ? (a.brain === 'llm' ? `IA · ${a.model} · ${a.ms} ms` : 'IA en pausa · instinto')
     : 'Instinto (servidor sin clave)';
-  cerebro.classList.toggle('ia', !!a.modelo && a.cerebro === 'llm');
-  pensamiento.textContent = a.pensamiento ? `“${a.pensamiento}”` : 'Observando…';
-  tactica.innerHTML = a.decision
-    ? ['movimiento', 'ataque', 'defensa', 'dash', 'habilidad'].filter((k) => !(k === 'habilidad' && a.decision[k] === 'ninguna')).map((k) => `<span class="${k}">${ETIQUETA[a.decision[k]] ?? ''}</span>`).join('') : '';
+  brain.classList.toggle('ai', !!a.model && a.brain === 'llm');
+  thought.textContent = a.thought ? `“${a.thought}”` : 'Observando…';
+  tactic.innerHTML = a.decision
+    ? ['movement', 'attack', 'defense', 'dash', 'ability'].filter((k) => !(k === 'ability' && a.decision[k] === 'none')).map((k) => `<span class="${k}">${LABEL[a.decision[k]] ?? ''}</span>`).join('') : '';
   el.querySelector('.error').textContent = a.error ?? '';
 }
 
-function pintarServidor() {
-  const [a, b] = agentes.map((x) => x.info.modelo);
-  $('#estado-ia').textContent = a || b
+function renderServer() {
+  const [a, b] = agents.map((x) => x.info.model);
+  $('#ai-status').textContent = a || b
     ? `IA activa: Brasa decide con ${a ?? 'su instinto'} y Zafiro con ${b ?? 'su instinto'}.`
     : 'No hay clave de API, así que los gallos pelean con su instinto de reglas.';
 }
 
-const miNombre = () => ($('#nombre').value.trim().slice(0, 16) || 'Jugador');
-function pintarNombres() {
+const myName = () => ($('#player-name').value.trim().slice(0, 16) || 'Jugador');
+function renderNames() {
   [0, 1].forEach((i) => {
-    const p = modo === 'online' ? red.sala?.puestos[i] : null;
-    $(`#quien${i}`).textContent = p ? (p.tipo === 'humano' ? (p.nombre || 'Esperando…') : 'IA') : (i === jugador ? miNombre() : 'IA');
+    const p = mode === 'online' ? net.room?.seats[i] : null;
+    $(`#who${i}`).textContent = p ? (p.type === 'human' ? (p.name || 'Esperando…') : 'IA') : (i === player ? myName() : 'IA');
   });
 }
 
-// ───────────── Corte de habilidad: viñeta rasgada con la mirada del gallo ─────────────
-function rasgado(amp) {
-  const arriba = [], abajo = [];
+// ───────────── Ability cut-in: torn panel with the rooster's stare ─────────────
+function tornEdge(amp) {
+  const top = [], bottom = [];
   for (let x = 0; x <= 100; x += 2.5) {
-    arriba.push(`${x}% ${(Math.random() * amp).toFixed(1)}%`);
-    abajo.unshift(`${x}% ${(100 - Math.random() * amp).toFixed(1)}%`);
+    top.push(`${x}% ${(Math.random() * amp).toFixed(1)}%`);
+    bottom.unshift(`${x}% ${(100 - Math.random() * amp).toFixed(1)}%`);
   }
-  return `polygon(${[...arriba, ...abajo].join(',')})`;
+  return `polygon(${[...top, ...bottom].join(',')})`;
 }
 
-function ojosSVG(c) {
-  const ojo = `
-    <polygon points="40,300 150,150 430,205 470,300" fill="${c.pluma2}"/>
-    <polygon points="150,150 300,70 470,120 430,205" fill="${c.pluma}"/>
-    <polygon points="0,120 150,150 40,300 0,300" fill="${c.pluma}"/>
+function eyesSVG(c) {
+  const eye = `
+    <polygon points="40,300 150,150 430,205 470,300" fill="${c.feather2}"/>
+    <polygon points="150,150 300,70 470,120 430,205" fill="${c.feather}"/>
+    <polygon points="0,120 150,150 40,300 0,300" fill="${c.feather}"/>
     <polygon points="165,152 300,104 455,150 432,204 300,220 188,198" fill="#160d08"/>
     <ellipse class="iris" cx="318" cy="162" rx="66" ry="46" fill="${c.iris}"/>
     <ellipse cx="318" cy="162" rx="40" ry="30" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="5"/>
@@ -338,774 +338,774 @@ function ojosSVG(c) {
     <circle cx="298" cy="146" r="9" fill="#fff"/>
     <polygon points="120,62 492,150 492,186 300,124 130,108" fill="#0e0704"/>
     <polyline points="196,222 318,244 440,214" fill="none" stroke="#160d08" stroke-width="7"/>`;
-  return `<svg class="ojos" viewBox="0 0 1000 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <g class="parpadeo"><g>${ojo}</g><g transform="translate(1000,0) scale(-1,1)">${ojo}</g>
+  return `<svg class="eyes" viewBox="0 0 1000 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <g class="blink"><g>${eye}</g><g transform="translate(1000,0) scale(-1,1)">${eye}</g>
     <polygon points="425,0 468,96 500,24 532,96 575,0" fill="#d2382c"/><polygon points="500,24 532,96 575,0" fill="#a3261d"/>
     <polygon points="452,188 548,188 500,300" fill="#f0b030"/><polygon points="500,188 548,188 500,300" fill="#c4861c"/>
     <polygon points="0,0 1000,0 1000,46 500,112 0,46" fill="#000" fill-opacity=".5"/></g></svg>`;
 }
 
-const reanimar = (el, clases) => { el.className = ''; void el.offsetWidth; el.className = clases; };
+const restartAnim = (el, classes) => { el.className = ''; void el.offsetWidth; el.className = classes; };
 
-function mostrarCorte(i, nombre) {
-  const c = GALLOS[i].corte, el = $('#corte');
-  el.innerHTML = `<div class="papel" style="clip-path:${rasgado(9)}"></div>
-    <div class="tinta" style="clip-path:${rasgado(7)};background:${c.fondo}">
-      <div class="trama"></div><div class="rayas"></div>${ojosSVG(c)}
-      <div class="rotulo"><small>${GALLOS[i].nombre}</small><b></b></div>
+function showCutIn(i, name) {
+  const c = ROOSTERS[i].cutIn, el = $('#cutin');
+  el.innerHTML = `<div class="paper" style="clip-path:${tornEdge(9)}"></div>
+    <div class="ink" style="clip-path:${tornEdge(7)};background:${c.background}">
+      <div class="halftone"></div><div class="stripes"></div>${eyesSVG(c)}
+      <div class="caption"><small>${ROOSTERS[i].name}</small><b></b></div>
     </div>`;
-  el.querySelector('.rotulo b').textContent = nombre;
-  reanimar(el, `activo lado${i}`);
-  reanimar($('#destello'), `activo lado${i}`);
+  el.querySelector('.caption b').textContent = name;
+  restartAnim(el, `active side${i}`);
+  restartAnim($('#flash'), `active side${i}`);
 }
 
-// Hit combo: cartel con el número de golpes seguidos y lo que devuelve cada uno.
-function mostrarCombo(ev) {
+// Hit combo: sign with the number of consecutive hits and what each one gives back.
+function showCombo(ev) {
   const el = $('#combo');
-  $('#combo-n').textContent = `${ev.racha}-Hit Combo!`;
-  $('#combo-sp').textContent = `✦ +${ev.bonoSP} SP`;
-  $('#combo-sta').textContent = `⚡ +${ev.bonoSTA} STA`;
-  $('#combo-x').textContent = `Combo ×${ev.racha}`;
-  el.querySelector('.remate').textContent = ev.remate ? NOMBRE_ATAQUE[ev.ataque] : '';
-  el.querySelectorAll('.medidor i').forEach((p, k) => p.classList.toggle('on', k < ev.racha));
-  reanimar(el, `visible lado${ev.de}`);
+  $('#combo-n').textContent = `${ev.streak}-Hit Combo!`;
+  $('#combo-sp').textContent = `✦ +${ev.bonusSP} SP`;
+  $('#combo-sta').textContent = `⚡ +${ev.bonusSTA} STA`;
+  $('#combo-x').textContent = `Combo ×${ev.streak}`;
+  el.querySelector('.finisher').textContent = ev.finisher ? ATTACK_NAME[ev.attack] : '';
+  el.querySelectorAll('.meter i').forEach((p, k) => p.classList.toggle('on', k < ev.streak));
+  restartAnim(el, `visible side${ev.from}`);
 }
 
-function efectosDePantalla(ev) {
-  const cuadroDeImpacto = (fuerte) => reanimar($('#lienzo'), fuerte ? 'impacto-fuerte' : 'impacto');
-  if (ev.tipo === 'habilidad' && !ev.sinCorte) mostrarCorte(ev.de, ev.nombre);
-  else if (ev.tipo === 'rayo') { golpeSeco = 0.05 + ev.nivel * 0.08; cuadroDeImpacto(ev.nivel > 0.6); if (ev.nivel > 0.5) reanimar($('#destello'), `activo lado${ev.de}`); }
-  else if (ev.tipo === 'golpe' && ev.ataque !== 'pico') { golpeSeco = ev.especial || ev.remate ? 0.11 : 0.06; cuadroDeImpacto(ev.especial || ev.remate); }
-  if (ev.tipo === 'golpe' && ev.racha >= 2) mostrarCombo(ev);
-  else if (ev.tipo === 'hab_impacto') { golpeSeco = 0.12; cuadroDeImpacto(true); }
-  else if (ev.tipo === 'guardia_rota') { golpeSeco = 0.09; cuadroDeImpacto(false); }
-  else if (ev.tipo === 'explosion') { golpeSeco = ev.clase === 'rayo' ? 0.03 : 0.07; cuadroDeImpacto(ev.clase !== 'rayo'); }
-  else if (ev.tipo === 'evento_arena') {
-    const el = $('#alerta');
-    el.querySelector('b').textContent = `¡${ev.titulo.toUpperCase()}!`;
-    el.querySelector('i').textContent = ev.origen ? `Lo manda ${ev.origen}` : '¡Cuidado en la arena!';
-    reanimar(el, 'visible');
+function screenEffects(ev) {
+  const impactFrame = (strong) => restartAnim($('#canvas'), strong ? 'impact-strong' : 'impact');
+  if (ev.type === 'ability' && !ev.noCutIn) showCutIn(ev.from, ev.name);
+  else if (ev.type === 'lightning') { hitStop = 0.05 + ev.level * 0.08; impactFrame(ev.level > 0.6); if (ev.level > 0.5) restartAnim($('#flash'), `active side${ev.from}`); }
+  else if (ev.type === 'hit' && ev.attack !== 'peck') { hitStop = ev.special || ev.finisher ? 0.11 : 0.06; impactFrame(ev.special || ev.finisher); }
+  if (ev.type === 'hit' && ev.streak >= 2) showCombo(ev);
+  else if (ev.type === 'ability_impact') { hitStop = 0.12; impactFrame(true); }
+  else if (ev.type === 'guard_break') { hitStop = 0.09; impactFrame(false); }
+  else if (ev.type === 'explosion') { hitStop = ev.kind === 'lightning' ? 0.03 : 0.07; impactFrame(ev.kind !== 'lightning'); }
+  else if (ev.type === 'arena_event') {
+    const el = $('#arena-alert');
+    el.querySelector('b').textContent = `¡${ev.title.toUpperCase()}!`;
+    el.querySelector('i').textContent = ev.source ? `Lo manda ${ev.source}` : '¡Cuidado en la arena!';
+    restartAnim(el, 'visible');
   }
 }
 
-let anuncioT = 0;
-function anunciar(texto, sub = '', seg = 1.8) {
-  $('#anuncio b').textContent = texto; $('#anuncio i').textContent = sub;
-  $('#anuncio').classList.add('visible'); anuncioT = seg;
+let announceT = 0;
+function announce(text, sub = '', seconds = 1.8) {
+  $('#announce b').textContent = text; $('#announce i').textContent = sub;
+  $('#announce').classList.add('visible'); announceT = seconds;
 }
 
-let camaraLenta = 0, golpeSeco = 0;
-function procesarEventos() {
-  for (const ev of sim.eventos) {
-    escena.evento(ev, sim, paletas);
-    efectosDePantalla(ev);
-    if (modo === 'local') agentes.forEach((a) => {
-      const texto = describirEvento(ev, a.i);
-      if (texto) { a.bitacora.push({ t: ev.t, texto }); if (a.bitacora.length > 14) a.bitacora.shift(); }
+let slowMo = 0, hitStop = 0;
+function processEvents() {
+  for (const ev of sim.events) {
+    gameScene.handleEvent(ev, sim, palettes);
+    screenEffects(ev);
+    if (mode === 'local') agents.forEach((a) => {
+      const text = describeEvent(ev, a.i);
+      if (text) { a.log.push({ t: ev.t, text }); if (a.log.length > 14) a.log.shift(); }
     });
-    if (ev.tipo === 'victoria') mostrarResultado(ev.ganador);
-    if (ev.tipo === 'nueva_pelea') { cerrarResultado(); agentes.forEach((a) => { a.bitacora.length = 0; a.worker.postMessage({ tipo: 'reiniciar' }); }); }
-    else if (ev.tipo === 'ronda') anunciar(`RONDA ${ev.ronda}`, `${GALLOS[0].nombre} contra ${GALLOS[1].nombre}`, 2.2);
-    else if (ev.tipo === 'pelea') anunciar('¡PELEA!', '', 0.9);
-    else if (ev.tipo === 'fin_ronda') {
-      camaraLenta = ev.motivo === 'ko' ? 1.3 : 0;
-      anunciar(ev.motivo === 'ko' ? '¡K.O.!' : '¡TIEMPO!', ev.ganador === null ? 'Ronda empatada' : `${GALLOS[ev.ganador].nombre} gana la ronda`, 3.2);
-    } else if (ev.tipo === 'victoria') anunciar(GALLOS[ev.ganador].nombre.toUpperCase(), `${$(`#quien${ev.ganador}`).textContent} · campeón del coliseo`, 6);
+    if (ev.type === 'victory') showResult(ev.winner);
+    if (ev.type === 'new_fight') { closeResult(); agents.forEach((a) => { a.log.length = 0; a.worker.postMessage({ type: 'reset' }); }); }
+    else if (ev.type === 'round') announce(`RONDA ${ev.round}`, `${ROOSTERS[0].name} contra ${ROOSTERS[1].name}`, 2.2);
+    else if (ev.type === 'fight') announce('¡PELEA!', '', 0.9);
+    else if (ev.type === 'round_end') {
+      slowMo = ev.reason === 'ko' ? 1.3 : 0;
+      announce(ev.reason === 'ko' ? '¡K.O.!' : '¡TIEMPO!', ev.winner === null ? 'Ronda empatada' : `${ROOSTERS[ev.winner].name} gana la ronda`, 3.2);
+    } else if (ev.type === 'victory') announce(ROOSTERS[ev.winner].name.toUpperCase(), `${$(`#who${ev.winner}`).textContent} · campeón del coliseo`, 6);
   }
-  sim.eventos.length = 0;
+  sim.events.length = 0;
 }
 
-const CAPAS = ['#ff5a4a', '#ffd23c', '#55dd55', '#4aa8ff'];   // de la última que queda (rojo) a la primera que se gasta (azul)
-function estadosDe(g, r) {
+const LAYERS = ['#ff5a4a', '#ffd23c', '#55dd55', '#4aa8ff'];   // from the last one left (red) to the first one spent (blue)
+function statusesOf(g, r) {
   const e = [], s = (t) => (t > 0 ? `<b>${t.toFixed(1)} s</b>` : '');
-  if (g.estado === 'recarga') e.push(['bueno', '▲ Recargando', 0]);
-  if (g.trance > 0) e.push(['bueno', '▲ Trance', g.trance]);
-  if (g.furia >= FURIA_MAX) e.push(['bueno', '✦ Furia máxima', 0]);
-  if (g.estado === 'bloqueo') e.push(['neutro', '◈ Escudo', 0]);
-  if (g.estado === 'carga') e.push(['neutro', '⚡ Cargando rayo', 0]);
-  if (g.agotado) e.push(['malo', '▼ Agotado', 0]);
-  if (r.trance > 0) e.push(['malo', '▼ Ralentizado', r.trance]);
-  if (g.quemadura > 0) e.push(['malo', '🔥 Quemadura', g.quemadura]);
-  if (g.estado === 'aturdido') e.push(['malo', '✸ Aturdido', g.aturdidoT]);
+  if (g.state === 'recharge') e.push(['good', '▲ Recargando', 0]);
+  if (g.trance > 0) e.push(['good', '▲ Trance', g.trance]);
+  if (g.rage >= RAGE_MAX) e.push(['good', '✦ Furia máxima', 0]);
+  if (g.state === 'block') e.push(['neutral', '◈ Escudo', 0]);
+  if (g.state === 'charge') e.push(['neutral', '⚡ Cargando rayo', 0]);
+  if (g.exhausted) e.push(['bad', '▼ Agotado', 0]);
+  if (r.trance > 0) e.push(['bad', '▼ Ralentizado', r.trance]);
+  if (g.burn > 0) e.push(['bad', '🔥 Quemadura', g.burn]);
+  if (g.state === 'stunned') e.push(['bad', '✸ Aturdido', g.stunT]);
   return e.map(([c, n, t]) => `<span class="${c}">${n}${s(t)}</span>`).join('');
 }
 
-function pintarMarcador() {
-  sim.gallos.forEach((g, i) => {
-    const frac = Math.max(0, g.vida / g.vidaMax), capa = g.vida <= 0 ? 0 : Math.min(4, Math.ceil(frac * 4 - 1e-6));
-    for (let k = 0; k < 4; k++) $(`#vida${i}c${k}`).style.transform = `scaleX(${Math.max(0, Math.min(1, frac * 4 - k))})`;
-    $(`#vidaTxt${i}`).textContent = `${Math.ceil(g.vida)} / ${g.vidaMax}`;
-    const chip = $(`#capas${i}`); chip.textContent = `×${capa}`; chip.style.setProperty('--capa', CAPAS[Math.max(0, capa - 1)]);
-    $(`#estTxt${i}`).textContent = g.agotado ? 'AGOTADO' : `${Math.round(g.estamina)} / ${CFG.ESTAMINA}`;
-    $(`#furiaTxt${i}`).textContent = `${Math.round(g.furia / FURIA_MAX * 100)}%`;
-    const est = estadosDe(g, sim.gallos[1 - i]), cont = $(`#estados${i}`);
-    if (cont.dataset.v !== est) { cont.dataset.v = est; cont.innerHTML = est; }
-    for (const k of ['basica', 'definitiva', 'trance', 'carga']) {
-      const h = HABILIDADES[g.kit[k]], el = $(`#hab${i}${k}`), cd = g.cdHab[k];
-      const lista = cd <= 0 && g.furia >= h.costo && !g.agotado;
-      // Progreso: lo que falte más, la recarga o la furia.
-      const progreso = cd > 0 ? 1 - cd / h.cooldown : Math.min(1, g.furia / h.costo);
-      el.style.setProperty('--p', `${Math.round(progreso * 100)}%`);
-      el.classList.toggle('lista', lista); el.classList.toggle('recarga', cd > 0);
-      const texto = cd > 0 ? `${h.nombre} · ${Math.ceil(cd)} s` : h.nombre;
-      if (el.textContent !== texto) el.textContent = texto;
+function renderScore() {
+  sim.roosters.forEach((g, i) => {
+    const frac = Math.max(0, g.health / g.healthMax), layer = g.health <= 0 ? 0 : Math.min(4, Math.ceil(frac * 4 - 1e-6));
+    for (let k = 0; k < 4; k++) $(`#health${i}c${k}`).style.transform = `scaleX(${Math.max(0, Math.min(1, frac * 4 - k))})`;
+    $(`#healthTxt${i}`).textContent = `${Math.ceil(g.health)} / ${g.healthMax}`;
+    const chip = $(`#layers${i}`); chip.textContent = `×${layer}`; chip.style.setProperty('--layer', LAYERS[Math.max(0, layer - 1)]);
+    $(`#staTxt${i}`).textContent = g.exhausted ? 'AGOTADO' : `${Math.round(g.stamina)} / ${CFG.STAMINA}`;
+    $(`#rageTxt${i}`).textContent = `${Math.round(g.rage / RAGE_MAX * 100)}%`;
+    const sts = statusesOf(g, sim.roosters[1 - i]), cont = $(`#statuses${i}`);
+    if (cont.dataset.v !== sts) { cont.dataset.v = sts; cont.innerHTML = sts; }
+    for (const k of ['basic', 'ultimate', 'trance', 'charge']) {
+      const h = ABILITIES[g.kit[k]], el = $(`#ability${i}${k}`), cd = g.abilityCd[k];
+      const ready = cd <= 0 && g.rage >= h.cost && !g.exhausted;
+      // Progress: whichever is further away, the cooldown or the rage.
+      const progress = cd > 0 ? 1 - cd / h.cooldown : Math.min(1, g.rage / h.cost);
+      el.style.setProperty('--p', `${Math.round(progress * 100)}%`);
+      el.classList.toggle('ready', ready); el.classList.toggle('cooldown', cd > 0);
+      const text = cd > 0 ? `${h.name} · ${Math.ceil(cd)} s` : h.name;
+      if (el.textContent !== text) el.textContent = text;
     }
-    $(`#estamina${i}`).style.transform = `scaleX(${g.estamina / CFG.ESTAMINA})`;
-    $(`#estamina${i}`).style.filter = g.agotado ? 'grayscale(1) brightness(.7)' : '';
-    $(`#furia${i}`).style.transform = `scaleX(${g.furia / FURIA_MAX})`;
-    $(`#furia${i}`).parentElement.dataset.nivel = g.furia >= FURIA_MAX ? 2 : g.furia >= 50 ? 1 : 0;
-    $(`#pips${i}`).textContent = '●'.repeat(sim.marcador[i]) + '○'.repeat(CFG.RONDAS_PARA_GANAR - sim.marcador[i]);
+    $(`#stamina${i}`).style.transform = `scaleX(${g.stamina / CFG.STAMINA})`;
+    $(`#stamina${i}`).style.filter = g.exhausted ? 'grayscale(1) brightness(.7)' : '';
+    $(`#rage${i}`).style.transform = `scaleX(${g.rage / RAGE_MAX})`;
+    $(`#rage${i}`).parentElement.dataset.level = g.rage >= RAGE_MAX ? 2 : g.rage >= 50 ? 1 : 0;
+    $(`#pips${i}`).textContent = '●'.repeat(sim.score[i]) + '○'.repeat(CFG.ROUNDS_TO_WIN - sim.score[i]);
   });
-  const enTrance = sim.gallos.findIndex((g) => g.trance > 0);
-  $('#trance').className = enTrance < 0 ? '' : `activo lado${enTrance}`;
-  $('#lineas').classList.toggle('visible', sim.gallos.some((g) => g.estado === 'habilidad' && g.hab && g.hab.fase !== 'recup'));
-  { const s = Math.ceil(sim.tiempo); $('#tiempo').textContent = `0${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
-  $('#ronda').textContent = `Ronda ${sim.ronda} / ${CFG.RONDAS_PARA_GANAR * 2 - 1}`;
+  const inTrance = sim.roosters.findIndex((g) => g.trance > 0);
+  $('#trance').className = inTrance < 0 ? '' : `active side${inTrance}`;
+  $('#speedlines').classList.toggle('visible', sim.roosters.some((g) => g.state === 'ability' && g.ability && g.ability.phase !== 'recovery'));
+  { const s = Math.ceil(sim.time); $('#time').textContent = `0${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+  $('#round').textContent = `Ronda ${sim.round} / ${CFG.ROUNDS_TO_WIN * 2 - 1}`;
 }
 
-// ───────────── Controles del espectador ─────────────
-const MODOS = { Digit1: 'libre', Digit2: 'cenital', Digit3: 'gallo0', Digit4: 'gallo1', KeyC: 'cine' };
-function camara(m) {
-  escena.fijarModo(m);
-  document.querySelectorAll('[data-camara]').forEach((b) => b.classList.toggle('activo', b.dataset.camara === m));
+// ───────────── Spectator controls ─────────────
+const MODES = { Digit1: 'free', Digit2: 'top', Digit3: 'rooster0', Digit4: 'rooster1', KeyC: 'cinematic' };
+function setCamera(m) {
+  gameScene.setMode(m);
+  document.querySelectorAll('[data-camera]').forEach((b) => b.classList.toggle('active', b.dataset.camera === m));
 }
-document.querySelectorAll('[data-camara]').forEach((b) => b.addEventListener('click', () => { camara(b.dataset.camara); pintarAyuda(); }));
+document.querySelectorAll('[data-camera]').forEach((b) => b.addEventListener('click', () => { setCamera(b.dataset.camera); renderHelp(); }));
 addEventListener('keydown', (e) => {
-  if (escribiendo(e) || enMenu() || capturando || jugador !== null) return;   // jugando, las teclas son del gallo; las cámaras quedan en los botones
-  if (MODOS[e.code]) camara(MODOS[e.code]);
-  if (e.code === 'KeyF') escena.seguir = !escena.seguir;
+  if (typing(e) || inMenu() || capturing || player !== null) return;   // while playing, the keys belong to the rooster; cameras stay on the buttons
+  if (MODES[e.code]) setCamera(MODES[e.code]);
+  if (e.code === 'KeyF') gameScene.follow = !gameScene.follow;
 });
 
-// ───────────── Panel de controles: reasignar teclas y botones del mouse ─────────────
-function pintarControles() {
-  const cuerpo = $('#controles-cuerpo');
-  cuerpo.textContent = '';
-  for (const [a, [titulo]] of Object.entries(ACCIONES)) {
-    const fila = crear('div', { className: 'control' }, crear('span', { textContent: titulo }));
+// ───────────── Controls panel: rebind keys and mouse buttons ─────────────
+function renderControls() {
+  const body = $('#controls-body');
+  body.textContent = '';
+  for (const [a, [title]] of Object.entries(ACTIONS)) {
+    const row = create('div', { className: 'control' }, create('span', { textContent: title }));
     [0, 1].forEach((n) => {
-      const c = controles.teclas[a][n];
-      fila.append(crear('button', { textContent: c ? nombreTecla(c) : '—', className: c ? '' : 'vacio', title: 'Clic para cambiar', onclick: (e) => empezarCaptura(e.currentTarget, a, n) }));
+      const c = controls.keys[a][n];
+      row.append(create('button', { textContent: c ? keyName(c) : '—', className: c ? '' : 'empty', title: 'Clic para cambiar', onclick: (e) => startCapture(e.currentTarget, a, n) }));
     });
-    cuerpo.append(fila);
+    body.append(row);
   }
-  $('#sens').value = controles.sens; $('#sens-valor').textContent = `${controles.sens.toFixed(1)}×`;
-  $('#invertir-y').checked = controles.invertirY;
-  if (jugador !== null) pintarMente(jugador);
-  pintarAyuda(); pintarTeclasHab();
+  $('#sens').value = controls.sens; $('#sens-value').textContent = `${controls.sens.toFixed(1)}×`;
+  $('#invert-y').checked = controls.invertY;
+  if (player !== null) renderMind(player);
+  renderHelp(); renderAbilityKeys();
 }
-function empezarCaptura(boton, accion, n) {
-  capturando = { boton, accion, n };
-  boton.textContent = 'Pulsa una tecla o botón…'; boton.classList.add('esperando');
-  $('#controles-nota').textContent = 'Esc cancela · Supr deja la casilla vacía.';
+function startCapture(button, action, n) {
+  capturing = { button, action, n };
+  button.textContent = 'Pulsa una tecla o botón…'; button.classList.add('waiting');
+  $('#controls-note').textContent = 'Esc cancela · Supr deja la casilla vacía.';
 }
-function terminarCaptura(codigo) {   // undefined cancela, null vacía, texto asigna
-  const { accion, n } = capturando;
-  capturando = null;
-  $('#controles-nota').textContent = '';
-  if (codigo !== undefined) {
-    if (codigo) for (const otra of Object.keys(ACCIONES)) controles.teclas[otra] = controles.teclas[otra].map((c) => (c === codigo ? null : c));   // una tecla, una sola acción
-    const t = controles.teclas[accion]; t[n] = codigo;
-    Object.keys(ACCIONES).forEach((k) => { controles.teclas[k] = controles.teclas[k].filter(Boolean); });
-    guardarControles();
+function endCapture(code) {   // undefined cancels, null empties, text assigns
+  const { action, n } = capturing;
+  capturing = null;
+  $('#controls-note').textContent = '';
+  if (code !== undefined) {
+    if (code) for (const other of Object.keys(ACTIONS)) controls.keys[other] = controls.keys[other].map((c) => (c === code ? null : c));   // one key, one single action
+    const t = controls.keys[action]; t[n] = code;
+    Object.keys(ACTIONS).forEach((k) => { controls.keys[k] = controls.keys[k].filter(Boolean); });
+    saveControls();
   }
-  pintarControles();
+  renderControls();
 }
 addEventListener('keydown', (e) => {
-  if (!capturando) return;
+  if (!capturing) return;
   e.preventDefault(); e.stopImmediatePropagation();
-  if (e.code === 'Escape') terminarCaptura(undefined);
-  else if (e.code === 'Delete' || e.code === 'Backspace') terminarCaptura(null);
-  else terminarCaptura(e.code);
+  if (e.code === 'Escape') endCapture(undefined);
+  else if (e.code === 'Delete' || e.code === 'Backspace') endCapture(null);
+  else endCapture(e.code);
 }, true);
 addEventListener('mousedown', (e) => {
-  if (!capturando) return;
+  if (!capturing) return;
   e.preventDefault(); e.stopImmediatePropagation();
-  tragarClic = true;   // el clic que cierra esta pulsación no debe activar nada
-  setTimeout(() => { tragarClic = false; }, 700);   // por si el botón se suelta fuera de la ventana
-  terminarCaptura(`Mouse${e.button}`);
+  swallowClick = true;   // the click that ends this press must not trigger anything
+  setTimeout(() => { swallowClick = false; }, 700);   // in case the button is released outside the window
+  endCapture(`Mouse${e.button}`);
 }, true);
-let tragarClic = false;
-addEventListener('mouseup', () => { if (tragarClic) setTimeout(() => { tragarClic = false; }, 0); }, true);
-for (const tipo of ['click', 'auxclick', 'contextmenu']) {
-  addEventListener(tipo, (e) => { if (tragarClic) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+let swallowClick = false;
+addEventListener('mouseup', () => { if (swallowClick) setTimeout(() => { swallowClick = false; }, 0); }, true);
+for (const type of ['click', 'auxclick', 'contextmenu']) {
+  addEventListener(type, (e) => { if (swallowClick) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 }
-$('#sens').addEventListener('input', () => { controles.sens = +$('#sens').value; $('#sens-valor').textContent = `${controles.sens.toFixed(1)}×`; guardarControles(); });
-$('#invertir-y').addEventListener('change', () => { controles.invertirY = $('#invertir-y').checked; guardarControles(); });
-$('#controles-restablecer').addEventListener('click', () => { controlesPorDefecto(); guardarControles(); pintarControles(); });
-$('#abrir-controles').addEventListener('click', () => { soltarMouse(); alternarPanel('#controles'); });
-const enviar = (m) => { if (red.ws?.readyState === 1) red.ws.send(JSON.stringify(m)); };
-$('#nueva').addEventListener('click', () => (modo === 'online' ? enviar({ t: 'revancha' }) : sim.nuevaPelea()));
-// El botón rota entre mirar, jugar con Brasa y jugar con Zafiro.
-$('#jugar').addEventListener('click', (e) => { e.currentTarget.blur(); fijarJugador(jugador === null ? 0 : jugador === 0 ? 1 : null); });
+$('#sens').addEventListener('input', () => { controls.sens = +$('#sens').value; $('#sens-value').textContent = `${controls.sens.toFixed(1)}×`; saveControls(); });
+$('#invert-y').addEventListener('change', () => { controls.invertY = $('#invert-y').checked; saveControls(); });
+$('#controls-reset').addEventListener('click', () => { defaultControls(); saveControls(); renderControls(); });
+$('#open-controls').addEventListener('click', () => { releaseMouse(); togglePanel('#controls'); });
+const send = (m) => { if (net.ws?.readyState === 1) net.ws.send(JSON.stringify(m)); };
+$('#new-fight').addEventListener('click', () => (mode === 'online' ? send({ t: 'rematch' }) : sim.newFight()));
+// The button cycles between watching, playing as Brasa and playing as Zafiro.
+$('#play').addEventListener('click', (e) => { e.currentTarget.blur(); setPlayer(player === null ? 0 : player === 0 ? 1 : null); });
 
-// ───────────── Caos: eventos de arena a mano ─────────────
-const paneles = ['#balance', '#config', '#caos', '#controles'];
-const alternarPanel = (sel) => paneles.forEach((p) => $(p).classList.toggle('abierto', p === sel && !$(p).classList.contains('abierto')));
-Object.entries(EVENTOS).forEach(([clave, titulo]) => {
-  $('#caos-botones').append(crear('button', { textContent: titulo, onclick: () => (modo === 'online' ? enviar({ t: 'evento', nombre: clave }) : sim.lanzarEvento(clave, miNombre())) }));
+// ───────────── Chaos: arena events by hand ─────────────
+const panels = ['#balance', '#config', '#chaos', '#controls'];
+const togglePanel = (sel) => panels.forEach((p) => $(p).classList.toggle('open', p === sel && !$(p).classList.contains('open')));
+Object.entries(EVENTS).forEach(([key, title]) => {
+  $('#chaos-buttons').append(create('button', { textContent: title, onclick: () => (mode === 'online' ? send({ t: 'event', name: key }) : sim.launchEvent(key, myName())) }));
 });
-$('#abrir-caos').addEventListener('click', () => alternarPanel('#caos'));
+$('#open-chaos').addEventListener('click', () => togglePanel('#chaos'));
 
-// ───────────── Panel de balance: cada número del juego, editable en vivo ─────────────
-const TITULOS = {
-  general: 'General', ataques: 'Ataques', habilidades: 'Habilidades', gallos: 'Gallos', arena: 'Eventos de arena',
-  pico: 'Pico', garras: 'Garras', garras_aire: 'Garras en picada', 0: GALLOS[0].nombre, 1: GALLOS[1].nombre,
+// ───────────── Balance panel: every number of the game, editable live ─────────────
+const TITLES = {
+  general: 'General', attacks: 'Ataques', abilities: 'Habilidades', roosters: 'Gallos', arena: 'Eventos de arena',
+  peck: 'Pico', claws: 'Garras', air_claws: 'Garras en picada', 0: ROOSTERS[0].name, 1: ROOSTERS[1].name,
 };
-function pintarBalance() {
-  const cuerpo = $('#balance-cuerpo');
-  cuerpo.textContent = '';
-  const campo = (obj, k, valorArchivo) => {
-    const fila = document.createElement('label');
-    const entrada = Object.assign(document.createElement('input'), { type: 'number', value: obj[k], step: Math.abs(obj[k]) < 5 && !Number.isInteger(obj[k]) ? 0.05 : 1 });
-    fila.append(k.toLowerCase().replaceAll('_', ' '), entrada);
-    fila.classList.toggle('cambiado', obj[k] !== valorArchivo);
-    entrada.addEventListener('input', () => {
-      const v = entrada.valueAsNumber;
+function renderBalance() {
+  const body = $('#balance-body');
+  body.textContent = '';
+  const field = (obj, k, fileValue) => {
+    const row = document.createElement('label');
+    const entry = Object.assign(document.createElement('input'), { type: 'number', value: obj[k], step: Math.abs(obj[k]) < 5 && !Number.isInteger(obj[k]) ? 0.05 : 1 });
+    row.append(k.toLowerCase().replaceAll('_', ' '), entry);
+    row.classList.toggle('changed', obj[k] !== fileValue);
+    entry.addEventListener('input', () => {
+      const v = entry.valueAsNumber;
       if (!Number.isFinite(v)) return;
       obj[k] = v;
-      fila.classList.toggle('cambiado', v !== valorArchivo);
-      localStorage.setItem(CLAVE_LOCAL, JSON.stringify(BALANCE));
+      row.classList.toggle('changed', v !== fileValue);
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(BALANCE));
     });
-    return fila;
+    return row;
   };
-  const grupo = (titulo, obj, archivo, nivel) => {
-    const numeros = Object.keys(obj).filter((k) => typeof obj[k] === 'number' && !NO_AJUSTABLE.has(k));
-    const caja = document.createElement(nivel === 0 ? 'details' : 'section');
-    const cabecera = document.createElement(nivel === 0 ? 'summary' : 'h4');
-    cabecera.textContent = titulo; caja.append(cabecera);
-    if (numeros.length) {
-      const rejilla = document.createElement('div'); rejilla.className = 'rejilla';
-      numeros.forEach((k) => rejilla.append(campo(obj, k, archivo[k]))); caja.append(rejilla);
+  const group = (title, obj, file, level) => {
+    const numbers = Object.keys(obj).filter((k) => typeof obj[k] === 'number' && !NOT_TUNABLE.has(k));
+    const box = document.createElement(level === 0 ? 'details' : 'section');
+    const header = document.createElement(level === 0 ? 'summary' : 'h4');
+    header.textContent = title; box.append(header);
+    if (numbers.length) {
+      const grid = document.createElement('div'); grid.className = 'grid';
+      numbers.forEach((k) => grid.append(field(obj, k, file[k]))); box.append(grid);
     }
     Object.keys(obj).filter((k) => typeof obj[k] === 'object')
-      .forEach((k) => caja.append(grupo(TITULOS[k] ?? obj[k].nombre ?? k, obj[k], archivo[k], nivel + 1)));
-    return caja;
+      .forEach((k) => box.append(group(TITLES[k] ?? obj[k].name ?? k, obj[k], file[k], level + 1)));
+    return box;
   };
-  Object.keys(BALANCE).forEach((k) => cuerpo.append(grupo(TITULOS[k], BALANCE[k], BALANCE_ARCHIVO[k], 0)));
-  cuerpo.querySelector('details').open = true;   // lo general (estamina, combos, caos) a la vista
+  Object.keys(BALANCE).forEach((k) => body.append(group(TITLES[k], BALANCE[k], BALANCE_FILE[k], 0)));
+  body.querySelector('details').open = true;   // the general part (stamina, combos, chaos) in plain view
 }
-$('#abrir-balance').addEventListener('click', () => alternarPanel('#balance'));
-$('#balance-restablecer').addEventListener('click', () => {
-  fundir(BALANCE, BALANCE_ARCHIVO); localStorage.removeItem(CLAVE_LOCAL); pintarBalance();
+$('#open-balance').addEventListener('click', () => togglePanel('#balance'));
+$('#balance-reset').addEventListener('click', () => {
+  merge(BALANCE, BALANCE_FILE); localStorage.removeItem(LOCAL_KEY); renderBalance();
 });
-$('#balance-descargar').addEventListener('click', () => {
-  const datos = JSON.stringify(BALANCE, (k, v) => (k === 'nombre' ? undefined : v), 2);
-  const enlace = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([datos], { type: 'application/json' })), download: 'balance.json' });
-  enlace.click(); URL.revokeObjectURL(enlace.href);
+$('#balance-download').addEventListener('click', () => {
+  const data = JSON.stringify(BALANCE, (k, v) => (k === 'name' ? undefined : v), 2);
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([data], { type: 'application/json' })), download: 'balance.json' });
+  link.click(); URL.revokeObjectURL(link.href);
 });
-pintarBalance();
-pintarControles();
-$('#abrir-config').addEventListener('click', () => alternarPanel('#config'));
+renderBalance();
+renderControls();
+$('#open-config').addEventListener('click', () => togglePanel('#config'));
 
-// ───────────── En línea: la pelea corre en el servidor ─────────────
-function cerrarRed() {
-  const ws = red.ws;
-  Object.assign(red, { ws: null, sala: null, puesto: null, anfitrion: false });
+// ───────────── Online: the fight runs on the server ─────────────
+function closeNet() {
+  const ws = net.ws;
+  Object.assign(net, { ws: null, room: null, seat: null, host: false });
   if (ws) { ws.onclose = null; ws.close(); }
 }
 
-function conectar(salaId, datos = {}) {
-  cerrarRed();
+function connect(roomId, data = {}) {
+  closeNet();
   $('#m-error').textContent = 'Conectando…';
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  red.ws = ws;
-  const admin = $('#admin-clave').value.trim();
-  ws.onopen = () => enviar({ t: 'entrar', sala: salaId, nombre: miNombre(), ...(admin ? { admin } : {}), ...datos });
-  ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } if (red.ws === ws) recibirRed(m); };
-  ws.onclose = () => { if (red.ws === ws) volverAlMenu(modo === 'online' ? 'Se perdió la conexión con la sala.' : 'No se pudo conectar con el servidor de salas.'); };
+  net.ws = ws;
+  const admin = $('#admin-key').value.trim();
+  ws.onopen = () => send({ t: 'join', room: roomId, name: myName(), ...(admin ? { admin } : {}), ...data });
+  ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } if (net.ws === ws) receiveNet(m); };
+  ws.onclose = () => { if (net.ws === ws) backToMenu(mode === 'online' ? 'Se perdió la conexión con la sala.' : 'No se pudo conectar con el servidor de salas.'); };
 }
 
-function recibirRed(m) {
-  if (m.t === 'sala') {
-    const primera = modo !== 'online';
-    const anterior = red.sala;
-    red.sala = m.sala; red.puesto = m.puesto; red.anfitrion = !!m.anfitrion; red.poder = !!m.poder; red.yo = m.yo;
-    if (primera) {
-      modo = 'online';
+function receiveNet(m) {
+  if (m.t === 'room') {
+    const first = mode !== 'online';
+    const previous = net.room;
+    net.room = m.room; net.seat = m.seat; net.host = !!m.host; net.power = !!m.power; net.me = m.me;
+    if (first) {
+      mode = 'online';
       document.body.classList.add('online');
-      $('#menu').classList.remove('abierto'); $('#m-error').textContent = '';
-      paneles.forEach((p) => $(p).classList.remove('abierto'));
-      agentes.forEach((a) => Object.assign(a.info, { pensamiento: '', decision: null, error: null }));
-      history.replaceState(null, '', `?sala=${m.sala.id}`);
+      $('#menu').classList.remove('open'); $('#m-error').textContent = '';
+      panels.forEach((p) => $(p).classList.remove('open'));
+      agents.forEach((a) => Object.assign(a.info, { thought: '', decision: null, error: null }));
+      history.replaceState(null, '', `?room=${m.room.id}`);
     }
-    if (primera || red.puesto !== jugador) fijarJugador(red.puesto, false);   // te sentaste, te levantaste o te tocó pelear en el campeonato
-    document.body.classList.toggle('anfitrion', red.poder);   // dueño o cámara: caos, nueva pelea y salida
-    if (!primera && m.sala.estado === 'esperando' && anterior?.estado === 'pelea') { $('#espera').dataset.auto = '1'; cerrarResultado(); }   // entre partidos, la sala vuelve sola
-    pintarNombres(); agentes.forEach((a) => pintarMente(a.i));
-    pintarSala(primera || m.sala.estado === 'esperando');
+    if (first || net.seat !== player) setPlayer(net.seat, false);   // you sat down, stood up or it is your turn to fight in the championship
+    document.body.classList.toggle('host', net.power);   // owner or camera: chaos, new fight and start
+    if (!first && m.room.state === 'waiting' && previous?.state === 'fight') { $('#wait').dataset.auto = '1'; closeResult(); }   // between matches, the room comes back by itself
+    renderNames(); agents.forEach((a) => renderMind(a.i));
+    renderRoom(first || m.room.state === 'waiting');
   } else if (m.t === 'e') {
-    if (modo !== 'online') return;
-    sim.fase = m.f; sim.ronda = m.r; sim.tiempo = m.tm; sim.marcador = m.m; sim.peligros = m.p;
-    m.g.forEach((s, i) => Object.assign(sim.gallos[i], s));
-    for (const ev of m.ev) sim.eventos.push(ev);
-    procesarEventos();
-    red.tSnap = performance.now();
-  } else if (m.t === 'mente') {
-    Object.assign(agentes[m.i].info, m.info); pintarMente(m.i);
-  } else if (m.t === 'error') volverAlMenu(m.mensaje);
+    if (mode !== 'online') return;
+    sim.phase = m.f; sim.round = m.r; sim.time = m.tm; sim.score = m.m; sim.hazards = m.p;
+    m.g.forEach((s, i) => Object.assign(sim.roosters[i], s));
+    for (const ev of m.ev) sim.events.push(ev);
+    processEvents();
+    net.tSnap = performance.now();
+  } else if (m.t === 'mind') {
+    Object.assign(agents[m.i].info, m.info); renderMind(m.i);
+  } else if (m.t === 'error') backToMenu(m.message);
 }
 
-// Controles hacia el servidor: el estado continuo cuando cambia y las pulsaciones sueltas una sola vez.
-let ultimoMando = '', ultimoEnvio = 0;
-function enviarMando(ahora) {
-  if (jugador === null || red.ws?.readyState !== 1) return;
-  const m = { mx: +mando.mx.toFixed(2), mz: +mando.mz.toFixed(2), b: mando.bloquear ? 1 : 0, c: mando.cargar ? 1 : 0, r: mando.recargar ? 1 : 0 };
-  const sueltas = mando.saltar || mando.dash || mando.habilidad || (mando.ataque && mando.ataqueT !== ultimoAtaque);
-  const texto = JSON.stringify(m);
-  if (!sueltas && texto === ultimoMando && ahora - ultimoEnvio < 300) return;
-  if (mando.saltar) m.s = 1;
-  if (mando.dash) m.d = 1;
-  if (mando.habilidad) m.h = mando.habilidad;
-  if (mando.ataque && mando.ataqueT !== ultimoAtaque) { m.a = mando.ataque; ultimoAtaque = mando.ataqueT; }
-  enviar({ t: 'mando', m });
-  ultimoMando = texto; ultimoEnvio = ahora;
-  mando.saltar = false; mando.dash = false; mando.habilidad = null;
+// Controls towards the server: the continuous state when it changes and the one-shot presses only once.
+let lastInput = '', lastSend = 0;
+function sendInput(now) {
+  if (player === null || net.ws?.readyState !== 1) return;
+  const m = { mx: +input.mx.toFixed(2), mz: +input.mz.toFixed(2), b: input.block ? 1 : 0, c: input.charge ? 1 : 0, r: input.recharge ? 1 : 0 };
+  const oneShots = input.jump || input.dash || input.ability || (input.attack && input.attackT !== lastAttack);
+  const text = JSON.stringify(m);
+  if (!oneShots && text === lastInput && now - lastSend < 300) return;
+  if (input.jump) m.s = 1;
+  if (input.dash) m.d = 1;
+  if (input.ability) m.h = input.ability;
+  if (input.attack && input.attackT !== lastAttack) { m.a = input.attack; lastAttack = input.attackT; }
+  send({ t: 'input', m });
+  lastInput = text; lastSend = now;
+  input.jump = false; input.dash = false; input.ability = null;
 }
-let ultimoAtaque = 0;
+let lastAttack = 0;
 
-function pintarSala(abrir) {
-  const s = red.sala, espera = $('#espera');
+function renderRoom(show) {
+  const s = net.room, wait = $('#wait');
   if (!s) return;
-  const faltan = s.estado === 'esperando';
-  $('#espera-titulo').textContent = `Sala: ${s.nombre}`;
-  const porIniciar = faltan && s.listos;   // están todos: falta que alguien dé la salida
-  const t = s.torneo, boton = (texto, mensaje, extra = {}) => crear('button', { textContent: texto, onclick: () => enviar(mensaje), ...extra });
-  $('#espera-iniciar').hidden = !(porIniciar && red.poder);
-  $('#espera-texto').textContent = porIniciar
-    ? (red.poder ? 'Están los dos gallos. Inicia la pelea cuando quieras.' : 'Están los dos gallos. Falta que den la salida.')
-    : faltan ? (t && t.campeon !== undefined ? 'El campeonato terminó.' : s.admin ? 'Pónganse de acuerdo: quién pelea y quién lleva la cámara. La salida la da el dueño o la cámara.' : 'La pelea empieza en cuanto estén los dos gallos.')
-    : `Pelea en curso · ${s.espectadores} mirando${red.puesto !== null ? ` · juegas con ${GALLOS[red.puesto].nombre}` : ''}.`;
+  const waiting = s.state === 'waiting';
+  $('#wait-title').textContent = `Sala: ${s.name}`;
+  const aboutToStart = waiting && s.ready;   // everyone is here: someone still has to give the start
+  const t = s.tournament, button = (text, message, extra = {}) => create('button', { textContent: text, onclick: () => send(message), ...extra });
+  $('#wait-start').hidden = !(aboutToStart && net.power);
+  $('#wait-text').textContent = aboutToStart
+    ? (net.power ? 'Están los dos gallos. Inicia la pelea cuando quieras.' : 'Están los dos gallos. Falta que den la salida.')
+    : waiting ? (t && t.champion !== undefined ? 'El campeonato terminó.' : s.admin ? 'Pónganse de acuerdo: quién pelea y quién lleva la cámara. La salida la da el dueño o la cámara.' : 'La pelea empieza en cuanto estén los dos gallos.')
+    : `Pelea en curso · ${s.spectators} mirando${net.seat !== null ? ` · juegas con ${ROOSTERS[net.seat].name}` : ''}.`;
 
-  // Puestos: quién pelea con cada gallo.
-  const puestos = $('#espera-puestos'); puestos.textContent = '';
-  const chico = (texto, mensaje) => boton(texto, mensaje, { className: 'btn' });
-  s.puestos.forEach((p, i) => {
-    const libre = p.tipo !== 'ia' && !p.conectado;
-    const sentado = s.miembros.find((q) => q.puesto === i);
-    const estado = p.tipo === 'ia' ? ['ok', 'IA'] : p.conectado ? ['ok', p.nombre] : ['falta', p.abierto ? 'Libre' : 'Esperando al invitado…'];
-    const botones = crear('div', { className: 'botones' });
+  // Seats: who fights with each rooster.
+  const seats = $('#wait-seats'); seats.textContent = '';
+  const small = (text, message) => button(text, message, { className: 'btn' });
+  s.seats.forEach((p, i) => {
+    const free = p.type !== 'ai' && !p.connected;
+    const seated = s.members.find((q) => q.seat === i);
+    const status = p.type === 'ai' ? ['ok', 'IA'] : p.connected ? ['ok', p.name] : ['missing', p.open ? 'Libre' : 'Esperando al invitado…'];
+    const buttons = create('div', { className: 'buttons' });
     if (!t) {
-      if (libre && p.abierto && red.puesto === null) botones.append(boton('Pelear aquí', { t: 'sentar', puesto: i }, { className: 'btn oro' }));
-      if (red.puesto === i) botones.append(chico('Levantarme', { t: 'levantar' }));
-      if (red.anfitrion && p.conectado) botones.append(chico('Dejar libre', { t: 'puesto', i, tipo: 'abierto' }));
+      if (free && p.open && net.seat === null) buttons.append(button('Pelear aquí', { t: 'sit', seat: i }, { className: 'btn gold' }));
+      if (net.seat === i) buttons.append(small('Levantarme', { t: 'stand' }));
+      if (net.host && p.connected) buttons.append(small('Dejar libre', { t: 'seat', i, type: 'open' }));
     }
-    const carta = crear('div', { className: `tarjeta-gallo ${tono(i)}` },
-      crear('span', { className: `etq${sentado?.dueno ? ' dueno' : ''}`, textContent: sentado?.dueno ? '♛ Propietario' : `Puesto ${i + 1}` }),
-      retrato(i), crear('b', { className: estado[0], textContent: estado[1] }), crear('small', { textContent: `(${GALLOS[i].nombre})` }), botones);
-    puestos.append(carta);
-    if (i === 0) puestos.append(crear('div', { className: 'vs', textContent: 'VS' }));
+    const card = create('div', { className: `rooster-card ${tone(i)}` },
+      create('span', { className: `badge${seated?.owner ? ' owner' : ''}`, textContent: seated?.owner ? '♛ Propietario' : `Puesto ${i + 1}` }),
+      portrait(i), create('b', { className: status[0], textContent: status[1] }), create('small', { textContent: `(${ROOSTERS[i].name})` }), buttons);
+    seats.append(card);
+    if (i === 0) seats.append(create('div', { className: 'vs', textContent: 'VS' }));
   });
-  { // Cámara y espectadores, como dos tarjetas más
-    const cam = s.miembros.find((p) => p.camara), yo = s.miembros.find((p) => p.id === red.yo), botones = crear('div', { className: 'botones' });
-    if (yo?.camara) botones.append(chico('Soltar', { t: 'camara', tomar: false }));
-    else if (!cam && yo && yo.puesto === null) botones.append(boton('Llevarla', { t: 'camara', tomar: true }, { className: 'btn oro' }));
-    puestos.append(
-      crear('div', { className: 'tarjeta-rol' }, crear('span', { className: 'icono', textContent: '◉' }), crear('b', { textContent: 'Cámara' }), crear('small', { textContent: cam ? cam.nombre : '(Ninguna)' }), botones),
-      crear('div', { className: 'tarjeta-rol' }, crear('span', { className: 'icono', textContent: '☗' }), crear('b', { textContent: 'Espectadores' }), crear('small', { textContent: `(${s.espectadores})` })),
+  { // Camera and spectators, as two more cards
+    const cam = s.members.find((p) => p.camera), me = s.members.find((p) => p.id === net.me), buttons = create('div', { className: 'buttons' });
+    if (me?.camera) buttons.append(small('Soltar', { t: 'camera', take: false }));
+    else if (!cam && me && me.seat === null) buttons.append(button('Llevarla', { t: 'camera', take: true }, { className: 'btn gold' }));
+    seats.append(
+      create('div', { className: 'role-card' }, create('span', { className: 'icon', textContent: '◉' }), create('b', { textContent: 'Cámara' }), create('small', { textContent: cam ? cam.name : '(Ninguna)' }), buttons),
+      create('div', { className: 'role-card' }, create('span', { className: 'icon', textContent: '☗' }), create('b', { textContent: 'Espectadores' }), create('small', { textContent: `(${s.spectators})` })),
     );
   }
 
-  // Gente: el dueño, quien lleva la cámara y los demás.
-  const gente = $('#espera-gente'); gente.textContent = '';
-  const hayCamara = s.miembros.some((p) => p.camara);
-  for (const p of s.miembros) {
-    const fila = crear('div', { className: `persona${p.id === red.yo ? ' yo' : ''}` }, crear('b', { textContent: p.id === red.yo ? `${p.nombre} (tú)` : p.nombre }));
-    if (p.dueno) fila.append(crear('span', { className: 'rol dueno', textContent: 'Dueño' }));
-    if (p.camara) fila.append(crear('span', { className: 'rol camara', textContent: 'Cámara' }));
-    if (p.puesto !== null) fila.append(crear('span', { className: `rol ${p.puesto ? 'azul' : 'rojo'}`, textContent: GALLOS[p.puesto].nombre }));
-    else if (p.mira && !p.camara) fila.append(crear('span', { className: 'rol', textContent: 'Solo mira' }));
-    if (p.id === red.yo) {
-      if (p.camara) fila.append(boton('Soltar la cámara', { t: 'camara', tomar: false }));
-      else if (!hayCamara && p.puesto === null) fila.append(boton('Llevar la cámara', { t: 'camara', tomar: true }));
-      if (!t && !p.camara && p.puesto === null) fila.append(boton(p.mira ? 'Quiero jugar' : 'Solo miro', { t: 'participa', si: !!p.mira }));
-    } else if (red.anfitrion && p.puesto === null && !p.camara) fila.append(boton('Darle la cámara', { t: 'camara', a: p.id }));
-    gente.append(fila);
+  // People: the owner, whoever holds the camera and the rest.
+  const people = $('#wait-people'); people.textContent = '';
+  const hasCamera = s.members.some((p) => p.camera);
+  for (const p of s.members) {
+    const row = create('div', { className: `person${p.id === net.me ? ' me' : ''}` }, create('b', { textContent: p.id === net.me ? `${p.name} (tú)` : p.name }));
+    if (p.owner) row.append(create('span', { className: 'role owner', textContent: 'Dueño' }));
+    if (p.camera) row.append(create('span', { className: 'role camera', textContent: 'Cámara' }));
+    if (p.seat !== null) row.append(create('span', { className: `role ${p.seat ? 'blue' : 'red'}`, textContent: ROOSTERS[p.seat].name }));
+    else if (p.watching && !p.camera) row.append(create('span', { className: 'role', textContent: 'Solo mira' }));
+    if (p.id === net.me) {
+      if (p.camera) row.append(button('Soltar la cámara', { t: 'camera', take: false }));
+      else if (!hasCamera && p.seat === null) row.append(button('Llevar la cámara', { t: 'camera', take: true }));
+      if (!t && !p.camera && p.seat === null) row.append(button(p.watching ? 'Quiero jugar' : 'Solo miro', { t: 'participate', yes: !!p.watching }));
+    } else if (net.host && p.seat === null && !p.camera) row.append(button('Darle la cámara', { t: 'camera', a: p.id }));
+    people.append(row);
   }
 
-  // Campeonato: eliminación directa entre los presentes (menos la cámara y quien solo mira).
-  const caja = $('#espera-torneo'); caja.textContent = '';
+  // Championship: single elimination among those present (minus the camera and whoever only watches).
+  const box = $('#wait-tournament'); box.textContent = '';
   if (!t) {
-    const n = s.miembros.filter((p) => !p.camara && !p.mira).length;
-    caja.append(crear('p', { textContent: n >= 3
+    const n = s.members.filter((p) => !p.camera && !p.watching).length;
+    box.append(create('p', { textContent: n >= 3
       ? `Hay ${n} para jugar: se sortea una llave de eliminación directa y cada partido sienta solo a sus dos gallos.`
       : `Hacen falta 3 jugadores (hay ${n}), sin contar a quien lleva la cámara ni a quien solo mira.` }));
-    if (red.poder) caja.append(boton(`Armar campeonato (${n})`, { t: 'torneo', accion: 'crear' }, { disabled: n < 3 }));
+    if (net.power) box.append(button(`Armar campeonato (${n})`, { t: 'tournament', action: 'create' }, { disabled: n < 3 }));
   } else {
-    const nombre = (i) => (i === undefined ? '…' : i === null ? '—' : t.jugadores[i].nombre + (t.jugadores[i].fuera ? ' (se fue)' : ''));
-    if (t.campeon !== undefined) {
-      caja.append(crear('div', { className: 'campeon', textContent: t.campeon === null ? 'Sin campeón' : `♛ Campeón: ${t.jugadores[t.campeon].nombre} ♛` }));
-      // Podio: campeón, finalista y los que cayeron en semifinales.
-      const final = t.rondas.at(-1)[0], otros = [final.a === t.campeon ? final.b : final.a];
-      for (const p of t.rondas.at(-2) ?? []) otros.push(p.g === p.a ? p.b : p.a);
-      const podio = crear('div', { className: 'podio' });
-      [t.campeon, ...otros].filter((i) => i !== null && i !== undefined).forEach((i, k) => podio.append(crear('div', {}, crear('i', { textContent: `${k + 1}°` }), t.jugadores[i].nombre)));
-      if (t.campeon !== null) caja.append(podio);
+    const nameOf = (i) => (i === undefined ? '…' : i === null ? '—' : t.players[i].name + (t.players[i].gone ? ' (se fue)' : ''));
+    if (t.champion !== undefined) {
+      box.append(create('div', { className: 'champion', textContent: t.champion === null ? 'Sin campeón' : `♛ Campeón: ${t.players[t.champion].name} ♛` }));
+      // Podium: champion, runner-up and those who fell in the semifinals.
+      const final = t.rounds.at(-1)[0], others = [final.a === t.champion ? final.b : final.a];
+      for (const p of t.rounds.at(-2) ?? []) others.push(p.g === p.a ? p.b : p.a);
+      const podium = create('div', { className: 'podium' });
+      [t.champion, ...others].filter((i) => i !== null && i !== undefined).forEach((i, k) => podium.append(create('div', {}, create('i', { textContent: `${k + 1}°` }), t.players[i].name)));
+      if (t.champion !== null) box.append(podium);
     }
-    const llave = crear('div', { className: 'llave' }), total = t.rondas.length;
-    t.rondas.forEach((ronda, r) => {
-      const col = crear('div', { className: 'ronda' }, crear('h5', { textContent: r === total - 1 ? 'Final' : r === total - 2 ? 'Semifinal' : `Ronda ${r + 1}` }));
-      ronda.forEach((p, k) => {
-        const lado = (i) => crear('div', { textContent: nombre(i), className: p.g === undefined || i === undefined || i === null ? '' : p.g === i ? 'gano' : 'perdio' });
-        col.append(crear('div', { className: `partido${t.actual && t.actual.r === r && t.actual.k === k ? ' actual' : ''}` }, lado(p.a), lado(p.b)));
+    const bracket = create('div', { className: 'bracket' }), total = t.rounds.length;
+    t.rounds.forEach((round, r) => {
+      const col = create('div', { className: 'round' }, create('h5', { textContent: r === total - 1 ? 'Final' : r === total - 2 ? 'Semifinal' : `Ronda ${r + 1}` }));
+      round.forEach((p, k) => {
+        const side = (i) => create('div', { textContent: nameOf(i), className: p.g === undefined || i === undefined || i === null ? '' : p.g === i ? 'won' : 'lost' });
+        col.append(create('div', { className: `match${t.current && t.current.r === r && t.current.k === k ? ' current' : ''}` }, side(p.a), side(p.b)));
       });
-      llave.append(col);
+      bracket.append(col);
     });
-    caja.append(llave);
-    if (red.poder) caja.append(boton(t.campeon !== undefined ? 'Cerrar campeonato' : 'Cancelar campeonato', { t: 'torneo', accion: 'cancelar' }));
+    box.append(bracket);
+    if (net.power) box.append(button(t.champion !== undefined ? 'Cerrar campeonato' : 'Cancelar campeonato', { t: 'tournament', action: 'cancel' }));
   }
-  const enlaces = $('#espera-enlaces'); enlaces.textContent = '';
-  const fila = (titulo, url) => {
-    const entrada = crear('input', { value: url, readOnly: true, onfocus: (e) => e.target.select() });
-    const boton = crear('button', { textContent: 'Copiar', onclick: async () => {
-      try { await navigator.clipboard.writeText(url); boton.textContent = '¡Copiado!'; } catch { entrada.select(); boton.textContent = 'Ctrl+C'; }
-      setTimeout(() => { boton.textContent = 'Copiar'; }, 1500);
+  const links = $('#wait-links'); links.textContent = '';
+  const row = (title, url) => {
+    const entry = create('input', { value: url, readOnly: true, onfocus: (e) => e.target.select() });
+    const button = create('button', { textContent: 'Copiar', onclick: async () => {
+      try { await navigator.clipboard.writeText(url); button.textContent = '¡Copiado!'; } catch { entry.select(); button.textContent = 'Ctrl+C'; }
+      setTimeout(() => { button.textContent = 'Copiar'; }, 1500);
     } });
-    enlaces.append(crear('div', { className: 'titulo-sec', textContent: titulo }), crear('div', { className: 'enlace' }, entrada, boton));
+    links.append(create('div', { className: 'section-title', textContent: title }), create('div', { className: 'link' }, entry, button));
   };
-  if (red.anfitrion) red.enlaces.forEach((e) => fila(`Invitación para jugar con ${GALLOS[e.puesto].nombre}`, e.url));
-  fila('Enlace para mirar la pelea', `${location.origin}/?sala=${s.id}`);
-  if (abrir && faltan) espera.classList.add('abierto');
-  else if (!faltan && espera.dataset.auto === '1') espera.classList.remove('abierto');   // ya llegaron todos: a pelear
-  espera.dataset.auto = faltan ? '1' : '0';
+  if (net.host) net.links.forEach((e) => row(`Invitación para jugar con ${ROOSTERS[e.seat].name}`, e.url));
+  row('Enlace para mirar la pelea', `${location.origin}/?room=${s.id}`);
+  if (show && waiting) wait.classList.add('open');
+  else if (!waiting && wait.dataset.auto === '1') wait.classList.remove('open');   // everyone has arrived: time to fight
+  wait.dataset.auto = waiting ? '1' : '0';
 }
-$('#abrir-sala').addEventListener('click', () => { pintarSala(false); $('#espera').classList.toggle('abierto'); $('#espera').dataset.auto = '0'; });
-$('#espera-cerrar').addEventListener('click', () => $('#espera').classList.remove('abierto'));
-$('#espera-iniciar').addEventListener('click', () => enviar({ t: 'iniciar' }));
+$('#open-room').addEventListener('click', () => { renderRoom(false); $('#wait').classList.toggle('open'); $('#wait').dataset.auto = '0'; });
+$('#wait-close').addEventListener('click', () => $('#wait').classList.remove('open'));
+$('#wait-start').addEventListener('click', () => send({ t: 'start' }));
 
-// ───────────── Menús: título → nombre → menú principal → (elegir gallo) → pelea rápida / salas / campeonato ─────────────
-const menu = { gallo: 0, invitacion: null, tipo: 'normal', pantalla: 'titulo', trasNombre: 'principal', trasGallo: 'local', soloTorneos: false };   // trasGallo: a dónde se va al confirmar el gallo
-const PANTALLAS = ['titulo', 'nombre', 'gallo', 'principal', 'salas', 'crear', 'torneo', 'opciones', 'cerebros'];
-const retrato = (i) => Object.assign(new Image(), { src: `arte/${i ? 'zafiro' : 'brasa'}.png`, alt: '', className: 'retrato-img', draggable: false });
-const tono = (i) => (i ? 'tono-azul' : 'tono-rojo');
-document.querySelectorAll('[data-retrato]').forEach((el) => { const i = +el.dataset.retrato; el.classList.add(tono(i)); el.append(retrato(i)); });
+// ───────────── Menus: title → name → main menu → (choose rooster) → quick fight / rooms / championship ─────────────
+const menu = { rooster: 0, invite: null, type: 'normal', screen: 'title', afterName: 'main', afterRooster: 'local', tournamentsOnly: false };   // afterRooster: where to go when the rooster is confirmed
+const SCREENS = ['title', 'name', 'rooster', 'main', 'rooms', 'create', 'tournament', 'options', 'brains'];
+const portrait = (i) => Object.assign(new Image(), { src: `art/${i ? 'zafiro' : 'brasa'}.png`, alt: '', className: 'portrait-img', draggable: false });
+const tone = (i) => (i ? 'tone-blue' : 'tone-red');
+document.querySelectorAll('[data-portrait]').forEach((el) => { const i = +el.dataset.portrait; el.classList.add(tone(i)); el.append(portrait(i)); });
 
-function ir(p) {
-  PANTALLAS.forEach((n) => $(`#p-${n}`).classList.toggle('activa', n === p));
-  menu.pantalla = p;
-  $('#menu').classList.toggle('sobre-arena', p === 'principal');   // en el menú principal se ve la arena detrás
+function goTo(p) {
+  SCREENS.forEach((n) => $(`#p-${n}`).classList.toggle('showing', n === p));
+  menu.screen = p;
+  $('#menu').classList.toggle('over-arena', p === 'main');   // on the main menu the arena shows behind
   $('#m-error').textContent = '';
-  if (p === 'titulo') $('#p-titulo').focus();
-  if (p === 'nombre') { pintarInvitacion(); setTimeout(() => $('#nombre').select(), 0); }
-  if (p === 'gallo') pintarGallos();
-  if (p === 'principal') pintarPerfil();
-  if (p === 'salas') listarSalas();
-  if (p === 'crear') pintarCrear();
-  if (p === 'cerebros') { $('#c-nota').textContent = ''; pintarCerebros(); }
+  if (p === 'title') $('#p-title').focus();
+  if (p === 'name') { renderInvite(); setTimeout(() => $('#player-name').select(), 0); }
+  if (p === 'rooster') renderRoosters();
+  if (p === 'main') renderProfile();
+  if (p === 'rooms') listRooms();
+  if (p === 'create') renderCreate();
+  if (p === 'brains') { $('#c-note').textContent = ''; renderBrains(); }
 }
 
-function volverAlMenu(mensaje = '') {
-  cerrarRed();
-  modo = 'local';
-  document.body.classList.remove('online', 'anfitrion');
-  ['#espera', '#salir', '#resultado', '#chuleta'].forEach((v) => $(v).classList.remove('abierto'));
-  paneles.forEach((p) => $(p).classList.remove('abierto'));
+function backToMenu(message = '') {
+  closeNet();
+  mode = 'local';
+  document.body.classList.remove('online', 'host');
+  ['#wait', '#quit', '#result', '#cheatsheet'].forEach((v) => $(v).classList.remove('open'));
+  panels.forEach((p) => $(p).classList.remove('open'));
   if (location.search) history.replaceState(null, '', location.pathname);
-  menu.invitacion = null;
-  fijarJugador(null);               // de fondo, la IA pelea sola
-  $('#menu').classList.add('abierto');
-  ir('principal');
-  $('#m-error').textContent = mensaje;
+  menu.invite = null;
+  setPlayer(null);                  // in the background, the AI fights by itself
+  $('#menu').classList.add('open');
+  goTo('main');
+  $('#m-error').textContent = message;
 }
 
-function pintarInvitacion() {
-  const inv = menu.invitacion;
-  $('#invitacion').hidden = !inv;
-  if (inv) $('#invitacion').textContent = inv.token ? 'Te invitaron a pelear: tu gallo ya está asignado.' : 'Vas a entrar a una sala.';
+function renderInvite() {
+  const inv = menu.invite;
+  $('#invite').hidden = !inv;
+  if (inv) $('#invite').textContent = inv.token ? 'Te invitaron a pelear: tu gallo ya está asignado.' : 'Vas a entrar a una sala.';
 }
-function pintarGallos() {
-  document.querySelectorAll('.carta').forEach((c) => c.classList.toggle('activo', (c.dataset.gallo === '' ? null : +c.dataset.gallo) === menu.gallo));
-  $('#g-volver').hidden = !!menu.invitacion;
-  $('#g-confirmar').textContent = menu.invitacion ? 'Entrar a la sala' : menu.trasGallo !== 'local' ? 'Continuar ►' : menu.gallo === null ? 'Ver la pelea' : '⚔ Iniciar pelea';
+function renderRoosters() {
+  document.querySelectorAll('.card').forEach((c) => c.classList.toggle('active', (c.dataset.rooster === '' ? null : +c.dataset.rooster) === menu.rooster));
+  $('#g-back').hidden = !!menu.invite;
+  $('#g-confirm').textContent = menu.invite ? 'Entrar a la sala' : menu.afterRooster !== 'local' ? 'Continuar ►' : menu.rooster === null ? 'Ver la pelea' : '⚔ Iniciar pelea';
 }
-function pintarPerfil() {
-  $('#perfil-nombre').textContent = miNombre();
-  const hueco = $('[data-retrato-perfil]');
-  hueco.textContent = ''; hueco.className = tono(menu.gallo ?? 0); hueco.append(retrato(menu.gallo ?? 0));
+function renderProfile() {
+  $('#profile-name').textContent = myName();
+  const slot = $('[data-portrait-profile]');
+  slot.textContent = ''; slot.className = tone(menu.rooster ?? 0); slot.append(portrait(menu.rooster ?? 0));
 }
 
-// Título: cualquier tecla o clic. Quien ya tiene nombre guardado va directo al menú.
-function pasarTitulo() {
-  if (menu.pantalla !== 'titulo' || !enMenu()) return;
-  if (menu.invitacion || !localStorage.getItem('coliseo.nombre')) { menu.trasNombre = menu.invitacion ? 'gallo' : 'principal'; ir('nombre'); } else ir('principal');
+// Title: any key or click. Whoever already has a saved name goes straight to the menu.
+function passTitle() {
+  if (menu.screen !== 'title' || !inMenu()) return;
+  if (menu.invite || !(localStorage.getItem('coliseum.name') ?? localStorage.getItem('coliseo.nombre'))) { menu.afterName = menu.invite ? 'rooster' : 'main'; goTo('name'); } else goTo('main');
 }
-$('#p-titulo').addEventListener('click', pasarTitulo);
-addEventListener('keydown', (e) => { if (menu.pantalla === 'titulo' && enMenu() && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); pasarTitulo(); } });
+$('#p-title').addEventListener('click', passTitle);
+addEventListener('keydown', (e) => { if (menu.screen === 'title' && inMenu() && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); passTitle(); } });
 
-// Nombre
-$('#nombre').value = localStorage.getItem('coliseo.nombre') ?? '';
-function confirmarNombre() {
-  localStorage.setItem('coliseo.nombre', miNombre());
-  const inv = menu.invitacion;
-  if (inv?.token) { red.enlaces = []; conectar(inv.sala, { token: inv.token }); return; }
-  ir(menu.trasNombre);
+// Name
+$('#player-name').value = localStorage.getItem('coliseum.name') ?? localStorage.getItem('coliseo.nombre') ?? '';
+function confirmName() {
+  localStorage.setItem('coliseum.name', myName());
+  const inv = menu.invite;
+  if (inv?.token) { net.links = []; connect(inv.room, { token: inv.token }); return; }
+  goTo(menu.afterName);
 }
-$('#n-continuar').addEventListener('click', confirmarNombre);
-$('#nombre').addEventListener('keydown', (e) => { if (e.key === 'Enter') confirmarNombre(); });
+$('#n-continue').addEventListener('click', confirmName);
+$('#player-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') confirmName(); });
 
-// Gallo
-{ const g = localStorage.getItem('coliseo.gallo'); if (g !== null) menu.gallo = g === '' ? null : +g === 1 ? 1 : 0; }
-document.querySelectorAll('.carta').forEach((c) => {
-  c.addEventListener('click', () => { menu.gallo = c.dataset.gallo === '' ? null : +c.dataset.gallo; pintarGallos(); });
+// Rooster
+{ const g = localStorage.getItem('coliseum.rooster') ?? localStorage.getItem('coliseo.gallo'); if (g !== null) menu.rooster = g === '' ? null : +g === 1 ? 1 : 0; }
+document.querySelectorAll('.card').forEach((c) => {
+  c.addEventListener('click', () => { menu.rooster = c.dataset.rooster === '' ? null : +c.dataset.rooster; renderRoosters(); });
 });
-$('#g-confirmar').addEventListener('click', () => {
-  localStorage.setItem('coliseo.gallo', menu.gallo ?? '');
-  const inv = menu.invitacion;
+$('#g-confirm').addEventListener('click', () => {
+  localStorage.setItem('coliseum.rooster', menu.rooster ?? '');
+  const inv = menu.invite;
   if (!inv) {
-    if (menu.trasGallo === 'local') { $('#menu').classList.remove('abierto'); $('#m-error').textContent = ''; fijarJugador(menu.gallo); } else ir(menu.trasGallo);
+    if (menu.afterRooster === 'local') { $('#menu').classList.remove('open'); $('#m-error').textContent = ''; setPlayer(menu.rooster); } else goTo(menu.afterRooster);
     return;
   }
-  let guardada = null; try { guardada = JSON.parse(sessionStorage.getItem('coliseo.sala')); } catch { /* nada guardado */ }
-  if (guardada?.id === inv.sala) { red.enlaces = guardada.enlaces ?? []; conectar(inv.sala, guardada.mia); return; }   // es tu propia sala
-  red.enlaces = []; conectar(inv.sala, menu.gallo === null ? {} : { puesto: menu.gallo });
+  let saved = null; try { saved = JSON.parse(sessionStorage.getItem('coliseum.room')); } catch { /* nothing saved */ }
+  if (saved?.id === inv.room) { net.links = saved.links ?? []; connect(inv.room, saved.mine); return; }   // it is your own room
+  net.links = []; connect(inv.room, menu.rooster === null ? {} : { seat: menu.rooster });
 });
 
-// Menú principal y opciones
-// El gallo se elige al entrar a jugar, no al llegar: pelea rápida, salas y campeonato pasan primero por esa pantalla.
-const elegirGallo = (destino) => { menu.trasGallo = destino; ir('gallo'); };
-$('#m-local').addEventListener('click', () => elegirGallo('local'));
-$('#m-salas').addEventListener('click', () => { menu.soloTorneos = false; elegirGallo('salas'); });
-$('#m-torneo').addEventListener('click', () => elegirGallo('torneo'));
-$('#m-opciones').addEventListener('click', () => ir('opciones'));
-$('#perfil').addEventListener('click', () => ir('opciones'));
-$('#admin-entrar').addEventListener('click', () => { menu.soloTorneos = false; ir('salas'); });
-$('#m-controles').addEventListener('click', () => $('#controles').classList.add('abierto'));
-$('#controles-cerrar').addEventListener('click', () => { if (capturando) terminarCaptura(undefined); $('#controles').classList.remove('abierto'); });
-$('#o-nombre').addEventListener('click', () => { menu.trasNombre = 'principal'; ir('nombre'); });
-$('#o-chuleta').addEventListener('click', abrirChuleta);
+// Main menu and options
+// The rooster is chosen when you go in to play, not on arrival: quick fight, rooms and championship go through that screen first.
+const chooseRooster = (dest) => { menu.afterRooster = dest; goTo('rooster'); };
+$('#m-local').addEventListener('click', () => chooseRooster('local'));
+$('#m-rooms').addEventListener('click', () => { menu.tournamentsOnly = false; chooseRooster('rooms'); });
+$('#m-tournament').addEventListener('click', () => chooseRooster('tournament'));
+$('#m-options').addEventListener('click', () => goTo('options'));
+$('#profile').addEventListener('click', () => goTo('options'));
+$('#admin-enter').addEventListener('click', () => { menu.tournamentsOnly = false; goTo('rooms'); });
+$('#m-controls').addEventListener('click', () => $('#controls').classList.add('open'));
+$('#controls-close').addEventListener('click', () => { if (capturing) endCapture(undefined); $('#controls').classList.remove('open'); });
+$('#o-name').addEventListener('click', () => { menu.afterName = 'main'; goTo('name'); });
+$('#o-cheatsheet').addEventListener('click', openCheatsheet);
 
-// ───────────── Cerebros: modelo y clave propios por gallo (solo pelea local) ─────────────
-// El proveedor y el modelo se recuerdan en este navegador. La clave NO: vive en esta variable hasta que se cierra la pestaña.
-const CLAVE_CEREBROS = 'coliseo.cerebros', PROVEEDORES = ['servidor', 'anthropic', 'openai', 'gemini', 'grok', 'deepseek'];
-const SUGERIDO = { anthropic: 'claude-opus-5-5', openai: 'el nombre del modelo en la API de OpenAI', gemini: 'el nombre del modelo en la API de Gemini', grok: 'el nombre del modelo en la API de xAI', deepseek: 'el nombre del modelo en la API de DeepSeek' };
-const cerebros = [0, 1].map(() => ({ proveedor: 'servidor', modelo: '', clave: '' }));
+// ───────────── Brains: own model and key per rooster (local fight only) ─────────────
+// The provider and the model are remembered in this browser. The key is NOT: it lives in this variable until the tab is closed.
+const BRAINS_KEY = 'coliseum.brains', PROVIDERS = ['server', 'anthropic', 'openai', 'gemini', 'grok', 'deepseek'];
+const SUGGESTED = { anthropic: 'claude-opus-5-5', openai: 'el nombre del modelo en la API de OpenAI', gemini: 'el nombre del modelo en la API de Gemini', grok: 'el nombre del modelo en la API de xAI', deepseek: 'el nombre del modelo en la API de DeepSeek' };
+const brains = [0, 1].map(() => ({ provider: 'server', model: '', key: '' }));
 try {
-  JSON.parse(localStorage.getItem(CLAVE_CEREBROS)).forEach((c, i) => {
-    if (cerebros[i] && PROVEEDORES.includes(c?.proveedor)) Object.assign(cerebros[i], { proveedor: c.proveedor, modelo: String(c.modelo ?? '').slice(0, 80) });
+  JSON.parse(localStorage.getItem(BRAINS_KEY)).forEach((c, i) => {
+    if (brains[i] && PROVIDERS.includes(c?.provider)) Object.assign(brains[i], { provider: c.provider, model: String(c.model ?? '').slice(0, 80) });
   });
-} catch { /* nada guardado */ }
-function pintarCerebros() {
-  cerebros.forEach((c, i) => {
-    $(`#c${i}-prov`).value = c.proveedor; $(`#c${i}-modelo`).value = c.modelo; $(`#c${i}-clave`).value = c.clave;
-    $(`#c${i}-modelo`).placeholder = SUGERIDO[c.proveedor] ?? '';
-    document.querySelector(`.cerebro[data-i="${i}"]`).classList.toggle('propio', c.proveedor !== 'servidor');
+} catch { /* nothing saved */ }
+function renderBrains() {
+  brains.forEach((c, i) => {
+    $(`#c${i}-prov`).value = c.provider; $(`#c${i}-model`).value = c.model; $(`#c${i}-key`).value = c.key;
+    $(`#c${i}-model`).placeholder = SUGGESTED[c.provider] ?? '';
+    document.querySelector(`.brain[data-i="${i}"]`).classList.toggle('own', c.provider !== 'server');
   });
 }
 [0, 1].forEach((i) => $(`#c${i}-prov`).addEventListener('change', (e) => {
-  cerebros.forEach((x, k) => { x.modelo = $(`#c${k}-modelo`).value.trim(); x.clave = $(`#c${k}-clave`).value.trim(); });   // no perder lo ya escrito en el otro gallo
-  const c = cerebros[i]; c.proveedor = e.target.value; c.clave = '';      // la clave de un proveedor no sirve para el otro
-  c.modelo = c.proveedor === 'anthropic' ? SUGERIDO.anthropic : '';
-  pintarCerebros();
+  brains.forEach((x, k) => { x.model = $(`#c${k}-model`).value.trim(); x.key = $(`#c${k}-key`).value.trim(); });   // do not lose what was already typed for the other rooster
+  const c = brains[i]; c.provider = e.target.value; c.key = '';      // one provider's key is no good for another
+  c.model = c.provider === 'anthropic' ? SUGGESTED.anthropic : '';
+  renderBrains();
 }));
-$('#c-aplicar').addEventListener('click', () => {
-  const nota = $('#c-nota'), nuevos = cerebros.map((c, i) => ({ proveedor: c.proveedor, modelo: $(`#c${i}-modelo`).value.trim(), clave: $(`#c${i}-clave`).value.trim() }));
-  const falta = nuevos.findIndex((c) => c.proveedor !== 'servidor' && (!c.modelo || !c.clave));
-  if (falta >= 0) { nota.textContent = `A ${GALLOS[falta].nombre} le falta el modelo o la clave.`; return; }
-  nuevos.forEach((c, i) => {
-    Object.assign(cerebros[i], c);
-    agentes[i].configurar(c.proveedor === 'servidor' ? null : { proveedor: c.proveedor, clave: c.clave, modelo: c.modelo });
+$('#c-apply').addEventListener('click', () => {
+  const note = $('#c-note'), fresh = brains.map((c, i) => ({ provider: c.provider, model: $(`#c${i}-model`).value.trim(), key: $(`#c${i}-key`).value.trim() }));
+  const missing = fresh.findIndex((c) => c.provider !== 'server' && (!c.model || !c.key));
+  if (missing >= 0) { note.textContent = `A ${ROOSTERS[missing].name} le falta el modelo o la clave.`; return; }
+  fresh.forEach((c, i) => {
+    Object.assign(brains[i], c);
+    agents[i].configure(c.provider === 'server' ? null : { provider: c.provider, key: c.key, model: c.model });
   });
-  try { localStorage.setItem(CLAVE_CEREBROS, JSON.stringify(cerebros.map(({ proveedor, modelo }) => ({ proveedor, modelo })))); } catch { /* sin almacenamiento */ }
-  nota.textContent = `Listo. ${nuevos.map((c, i) => `${GALLOS[i].nombre}: ${c.proveedor === 'servidor' ? 'por defecto' : c.modelo}`).join(' · ')}. Se usa en la pelea local.`;
+  try { localStorage.setItem(BRAINS_KEY, JSON.stringify(brains.map(({ provider, model }) => ({ provider, model })))); } catch { /* no storage */ }
+  note.textContent = `Listo. ${fresh.map((c, i) => `${ROOSTERS[i].name}: ${c.provider === 'server' ? 'por defecto' : c.model}`).join(' · ')}. Se usa en la pelea local.`;
 });
-document.querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', () => ir(b.dataset.ir)));
+document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => goTo(b.dataset.goto)));
 
-// Campeonato
-$('#t-crear').addEventListener('click', () => { menu.tipo = 'torneo'; ir('crear'); });
-$('#t-ver').addEventListener('click', () => { menu.soloTorneos = true; ir('salas'); });
-$('#t-unirse').addEventListener('click', () => { menu.soloTorneos = false; ir('salas'); pedirEnlace(); });
+// Championship
+$('#t-create').addEventListener('click', () => { menu.type = 'tournament'; goTo('create'); });
+$('#t-view').addEventListener('click', () => { menu.tournamentsOnly = true; goTo('rooms'); });
+$('#t-join').addEventListener('click', () => { menu.tournamentsOnly = false; goTo('rooms'); askLink(); });
 
-// Crear sala
-function pintarCrear() {
-  const torneo = menu.tipo === 'torneo', g = menu.gallo;
-  if (!$('#sala-nombre').value.trim()) $('#sala-nombre').value = `Gallera de ${miNombre()}`.slice(0, 28);
-  $('#tipo-normal').classList.toggle('activo', !torneo); $('#tipo-torneo').classList.toggle('activo', torneo);
-  $('#campo-rival').hidden = torneo || g === null;
-  $('#campo-p0').hidden = $('#campo-p1').hidden = torneo || g !== null;
-  $('#crear-nota').textContent = torneo
+// Create room
+function renderCreate() {
+  const tournament = menu.type === 'tournament', g = menu.rooster;
+  if (!$('#room-name').value.trim()) $('#room-name').value = `Gallera de ${myName()}`.slice(0, 28);
+  $('#type-normal').classList.toggle('active', !tournament); $('#type-tournament').classList.toggle('active', tournament);
+  $('#field-rival').hidden = tournament || g === null;
+  $('#field-p0').hidden = $('#field-p1').hidden = tournament || g !== null;
+  $('#create-note').textContent = tournament
     ? 'Todos entran a la sala y ahí se sortea la llave. Hacen falta 3 jugadores; uno puede llevar la cámara.'
-    : g === null ? 'Tú diriges: decides quién ocupa cada gallo.' : `Tú peleas con ${GALLOS[g].nombre}.`;
-  $('#sala-espectadores').disabled = torneo; if (torneo) $('#sala-espectadores').checked = true;
+    : g === null ? 'Tú diriges: decides quién ocupa cada gallo.' : `Tú peleas con ${ROOSTERS[g].name}.`;
+  $('#room-spectators').disabled = tournament; if (tournament) $('#room-spectators').checked = true;
 }
-$('#tipo-normal').addEventListener('click', () => { menu.tipo = 'normal'; pintarCrear(); });
-$('#tipo-torneo').addEventListener('click', () => { menu.tipo = 'torneo'; pintarCrear(); });
-$('#m-crear').addEventListener('click', () => { menu.tipo = 'normal'; ir('crear'); });
-$('#m-crear-ok').addEventListener('click', async () => {
-  const g = menu.gallo, torneo = menu.tipo === 'torneo';
-  const puestos = torneo ? ['abierto', 'abierto'] : g === null ? [$('#m-p0').value, $('#m-p1').value] : [0, 1].map((i) => (i === g ? 'anfitrion' : $('#m-rival').value));
+$('#type-normal').addEventListener('click', () => { menu.type = 'normal'; renderCreate(); });
+$('#type-tournament').addEventListener('click', () => { menu.type = 'tournament'; renderCreate(); });
+$('#m-create').addEventListener('click', () => { menu.type = 'normal'; goTo('create'); });
+$('#m-create-ok').addEventListener('click', async () => {
+  const g = menu.rooster, tournament = menu.type === 'tournament';
+  const seats = tournament ? ['open', 'open'] : g === null ? [$('#m-p0').value, $('#m-p1').value] : [0, 1].map((i) => (i === g ? 'host' : $('#m-rival').value));
   $('#m-error').textContent = 'Creando la sala…';
   try {
-    const cuerpo = { nombre: $('#sala-nombre').value.trim() || `Gallera de ${miNombre()}`, puestos, torneo, espectadores: $('#sala-espectadores').checked, caos: $('#sala-caos').checked };
-    const r = await fetch('/api/salas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+    const body = { name: $('#room-name').value.trim() || `Gallera de ${myName()}`, seats, tournament, spectators: $('#room-spectators').checked, chaos: $('#room-chaos').checked };
+    const r = await fetch('/api/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || `Error ${r.status}`);
-    red.enlaces = d.puestos.map((p, i) => (puestos[i] === 'enlace' ? { puesto: i, url: `${location.origin}/?sala=${d.id}&t=${p.token}` } : null)).filter(Boolean);
-    const mia = { clave: d.clave, token: torneo || g === null ? undefined : d.puestos[g].token };
-    sessionStorage.setItem('coliseo.sala', JSON.stringify({ id: d.id, mia, enlaces: red.enlaces }));   // para no perder la sala al recargar la página
-    conectar(d.id, mia);
+    net.links = d.seats.map((p, i) => (seats[i] === 'link' ? { seat: i, url: `${location.origin}/?room=${d.id}&t=${p.token}` } : null)).filter(Boolean);
+    const mine = { key: d.key, token: tournament || g === null ? undefined : d.seats[g].token };
+    sessionStorage.setItem('coliseum.room', JSON.stringify({ id: d.id, mine, links: net.links }));   // so the room is not lost when the page reloads
+    connect(d.id, mine);
   } catch (e) {
     $('#m-error').textContent = e instanceof TypeError ? 'El servidor de salas no responde. ¿Está levantado con Docker?' : String(e.message);
   }
 });
 
-// Salas en línea
-let salasVistas = [];
-function pintarSalas() {
-  const caja = $('#salas'), filtro = $('#buscar-sala').value.trim().toLowerCase();
-  caja.textContent = '';
-  const lista = salasVistas.filter((s) => (!menu.soloTorneos || s.modo === 'torneo') && (!filtro || s.nombre.toLowerCase().includes(filtro)));
-  if (!lista.length) {
-    caja.append(crear('div', { className: 'vacio', textContent: salasVistas.length ? 'Ninguna sala coincide.' : menu.soloTorneos ? 'No hay campeonatos en curso.' : 'No hay salas abiertas. Crea una y comparte el enlace.' }));
+// Online rooms
+let roomsSeen = [];
+function renderRooms() {
+  const box = $('#rooms'), filter = $('#room-search').value.trim().toLowerCase();
+  box.textContent = '';
+  const list = roomsSeen.filter((s) => (!menu.tournamentsOnly || s.mode === 'tournament') && (!filter || s.name.toLowerCase().includes(filter)));
+  if (!list.length) {
+    box.append(create('div', { className: 'empty', textContent: roomsSeen.length ? 'Ninguna sala coincide.' : menu.tournamentsOnly ? 'No hay campeonatos en curso.' : 'No hay salas abiertas. Crea una y comparte el enlace.' }));
     return;
   }
-  const tabla = crear('table', { className: 'tabla' }), cuerpo = crear('tbody');
-  tabla.append(crear('thead', {}, crear('tr', {}, ...['Nombre de la sala', 'Jugadores', 'Estado', 'Acciones'].map((t) => crear('th', { textContent: t })))), cuerpo);
-  for (const s of lista) {
-    const torneo = s.modo === 'torneo';
-    const quienes = torneo ? `${s.gente} en la sala` : s.puestos.map((p, i) => `${GALLOS[i].nombre}: ${p.tipo === 'ia' ? 'IA' : p.conectado ? p.nombre : 'libre'}`).join(' · ');
-    const libres = s.puestos.some((p) => p.libre);
-    const estado = s.estado === 'pelea' ? ['pelea', 'En pelea'] : torneo ? ['abierta', 'Campeonato'] : libres ? ['abierta', 'Abierta'] : ['mirar', 'Mirar'];
-    const acc = crear('td', { className: 'acc' });
-    const entrar = (texto, datos, clase = 'btn') => acc.append(crear('button', { className: clase, textContent: texto, onclick: () => { red.enlaces = []; conectar(s.id, datos); } }));
-    if (torneo) entrar('► Entrar', {}, 'btn oro');
-    else s.puestos.forEach((p, i) => { if (p.libre) entrar(`► ${GALLOS[i].nombre}`, { puesto: i }, 'btn oro'); });
-    if (!torneo && s.admiteEspectadores) entrar('◉ Mirar', {});
-    cuerpo.append(crear('tr', {},
-      crear('td', {}, s.nombre, crear('small', { textContent: quienes })),
-      crear('td', { textContent: torneo ? `${s.gente}` : `${s.puestos.filter((p) => p.tipo === 'ia' || p.conectado).length}/2` }),
-      crear('td', {}, crear('span', { className: `pastilla ${estado[0]}`, textContent: estado[1] })), acc));
+  const table = create('table', { className: 'table' }), body = create('tbody');
+  table.append(create('thead', {}, create('tr', {}, ...['Nombre de la sala', 'Jugadores', 'Estado', 'Acciones'].map((t) => create('th', { textContent: t })))), body);
+  for (const s of list) {
+    const tournament = s.mode === 'tournament';
+    const who = tournament ? `${s.people} en la sala` : s.seats.map((p, i) => `${ROOSTERS[i].name}: ${p.type === 'ai' ? 'IA' : p.connected ? p.name : 'libre'}`).join(' · ');
+    const anyFree = s.seats.some((p) => p.free);
+    const status = s.state === 'fight' ? ['fight', 'En pelea'] : tournament ? ['joinable', 'Campeonato'] : anyFree ? ['joinable', 'Abierta'] : ['watch', 'Mirar'];
+    const act = create('td', { className: 'act' });
+    const join = (text, data, cls = 'btn') => act.append(create('button', { className: cls, textContent: text, onclick: () => { net.links = []; connect(s.id, data); } }));
+    if (tournament) join('► Entrar', {}, 'btn gold');
+    else s.seats.forEach((p, i) => { if (p.free) join(`► ${ROOSTERS[i].name}`, { seat: i }, 'btn gold'); });
+    if (!tournament && s.allowsSpectators) join('◉ Mirar', {});
+    body.append(create('tr', {},
+      create('td', {}, s.name, create('small', { textContent: who })),
+      create('td', { textContent: tournament ? `${s.people}` : `${s.seats.filter((p) => p.type === 'ai' || p.connected).length}/2` }),
+      create('td', {}, create('span', { className: `pill ${status[0]}`, textContent: status[1] })), act));
   }
-  caja.append(tabla);
+  box.append(table);
 }
-async function listarSalas() {
-  try { salasVistas = await (await fetch('/api/salas')).json(); pintarSalas(); }
-  catch { $('#salas').textContent = ''; $('#salas').append(crear('div', { className: 'vacio', textContent: 'El servidor de salas no responde.' })); }
+async function listRooms() {
+  try { roomsSeen = await (await fetch('/api/rooms')).json(); renderRooms(); }
+  catch { $('#rooms').textContent = ''; $('#rooms').append(create('div', { className: 'empty', textContent: 'El servidor de salas no responde.' })); }
 }
-$('#m-refrescar').addEventListener('click', listarSalas);
-setInterval(() => { if (enMenu() && menu.pantalla === 'salas' && !document.hidden) listarSalas(); }, 4000);
-// El buscador también acepta un enlace de invitación pegado: Enter entra.
-function pedirEnlace() { const b = $('#buscar-sala'); b.value = ''; b.placeholder = 'Pega aquí el enlace y pulsa Enter'; b.focus(); pintarSalas(); }
-$('#m-unirse').addEventListener('click', pedirEnlace);
-$('#buscar-sala').addEventListener('input', pintarSalas);
-$('#buscar-sala').addEventListener('keydown', (e) => {
+$('#m-refresh').addEventListener('click', listRooms);
+setInterval(() => { if (inMenu() && menu.screen === 'rooms' && !document.hidden) listRooms(); }, 4000);
+// The search box also accepts a pasted invitation link: Enter joins.
+function askLink() { const b = $('#room-search'); b.value = ''; b.placeholder = 'Pega aquí el enlace y pulsa Enter'; b.focus(); renderRooms(); }
+$('#m-join').addEventListener('click', askLink);
+$('#room-search').addEventListener('input', renderRooms);
+$('#room-search').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
-  const v = e.target.value.trim(), m = /[?&]sala=([a-z0-9]{4,12})/i.exec(v) ?? /^([a-f0-9]{6})$/i.exec(v);
+  const v = e.target.value.trim(), m = /[?&]room=([a-z0-9]{4,12})/i.exec(v) ?? /^([a-f0-9]{6})$/i.exec(v);
   if (!m) { $('#m-error').textContent = 'Eso no parece un enlace de sala.'; return; }
   const t = /[?&]t=([a-f0-9]{8,64})/i.exec(v);
-  e.target.value = ''; red.enlaces = [];
-  conectar(m[1].toLowerCase(), t ? { token: t[1] } : menu.gallo === null ? {} : { puesto: menu.gallo });
+  e.target.value = ''; net.links = [];
+  connect(m[1].toLowerCase(), t ? { token: t[1] } : menu.rooster === null ? {} : { seat: menu.rooster });
 });
 
-// ───────────── Menú de Esc ─────────────
-function pedirSalir() {
-  if (enMenu()) return;
-  soltarMouse();
-  const online = modo === 'online';
-  $('#salir-no').textContent = jugador !== null ? '► Seguir pelea' : '► Seguir mirando';
-  $('#salir-texto').textContent = !online ? (jugador !== null ? 'Si vuelves al inicio, esta pelea se pierde.' : '')
-    : red.anfitrion ? 'Si sales, la sala sigue abierta un minuto por si quieres volver.'
-    : red.puesto !== null ? 'Si sales, tu gallo se queda sin jugador.' : '';
-  $('#espera').classList.remove('abierto');
-  $('#salir').classList.add('abierto');
-  $('#salir-no').focus();
+// ───────────── Esc menu ─────────────
+function askQuit() {
+  if (inMenu()) return;
+  releaseMouse();
+  const online = mode === 'online';
+  $('#quit-no').textContent = player !== null ? '► Seguir pelea' : '► Seguir mirando';
+  $('#quit-text').textContent = !online ? (player !== null ? 'Si vuelves al inicio, esta pelea se pierde.' : '')
+    : net.host ? 'Si sales, la sala sigue abierta un minuto por si quieres volver.'
+    : net.seat !== null ? 'Si sales, tu gallo se queda sin jugador.' : '';
+  $('#wait').classList.remove('open');
+  $('#quit').classList.add('open');
+  $('#quit-no').focus();
 }
-const cerrarSalir = () => $('#salir').classList.remove('abierto');
-$('#abrir-menu').addEventListener('click', pedirSalir);
-$('#espera-salir').addEventListener('click', pedirSalir);
-$('#salir-no').addEventListener('click', cerrarSalir);
-$('#salir-si').addEventListener('click', () => { cerrarSalir(); volverAlMenu(''); });
-$('#salir-controles').addEventListener('click', () => { cerrarSalir(); $('#controles').classList.add('abierto'); });
-$('#salir-chuleta').addEventListener('click', () => { cerrarSalir(); abrirChuleta(); });
-$('#salir-reiniciar').addEventListener('click', () => { cerrarSalir(); $('#nueva').click(); });
+const closeQuit = () => $('#quit').classList.remove('open');
+$('#open-menu').addEventListener('click', askQuit);
+$('#wait-leave').addEventListener('click', askQuit);
+$('#quit-no').addEventListener('click', closeQuit);
+$('#quit-yes').addEventListener('click', () => { closeQuit(); backToMenu(''); });
+$('#quit-controls').addEventListener('click', () => { closeQuit(); $('#controls').classList.add('open'); });
+$('#quit-cheatsheet').addEventListener('click', () => { closeQuit(); openCheatsheet(); });
+$('#quit-restart').addEventListener('click', () => { closeQuit(); $('#new-fight').click(); });
 addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if ($('#chuleta').classList.contains('abierto')) $('#chuleta').classList.remove('abierto');
-  else if ($('#controles').classList.contains('abierto')) $('#controles').classList.remove('abierto');
-  else if ($('#salir').classList.contains('abierto')) cerrarSalir();
-  else pedirSalir();
+  if ($('#cheatsheet').classList.contains('open')) $('#cheatsheet').classList.remove('open');
+  else if ($('#controls').classList.contains('open')) $('#controls').classList.remove('open');
+  else if ($('#quit').classList.contains('open')) closeQuit();
+  else askQuit();
 });
 
-// ───────────── Chuleta de controles y combos ─────────────
-function abrirChuleta() {
-  const teclas = (a) => controles.teclas[a].map((c) => crear('kbd', { textContent: nombreTecla(c) }));
-  const izq = $('#chuleta-controles'), der = $('#chuleta-combos');
-  izq.textContent = ''; der.textContent = '';
-  izq.append(crear('h3', { textContent: 'Controles básicos' }));
-  for (const [a, [titulo]] of Object.entries(ACCIONES)) izq.append(crear('div', { className: 'linea' }, ...teclas(a), crear('span', { textContent: titulo })));
-  der.append(crear('h3', { textContent: 'Combos (los dos gallos)' }));
+// ───────────── Cheat sheet of controls and combos ─────────────
+function openCheatsheet() {
+  const keys = (a) => controls.keys[a].map((c) => create('kbd', { textContent: keyName(c) }));
+  const left = $('#cheatsheet-controls'), right = $('#cheatsheet-combos');
+  left.textContent = ''; right.textContent = '';
+  left.append(create('h3', { textContent: 'Controles básicos' }));
+  for (const [a, [title]] of Object.entries(ACTIONS)) left.append(create('div', { className: 'line' }, ...keys(a), create('span', { textContent: title })));
+  right.append(create('h3', { textContent: 'Combos (los dos gallos)' }));
   for (const [s, r] of Object.entries(COMBOS)) {
-    der.append(crear('div', { className: 'linea' }, ...[...s].map((c) => crear('kbd', { textContent: teclaDe(c === 'L' ? 'pico' : 'garras') })), '→', crear('span', { textContent: NOMBRE_ATAQUE[r] })));
+    right.append(create('div', { className: 'line' }, ...[...s].map((c) => create('kbd', { textContent: keyOf(c === 'L' ? 'peck' : 'claws') })), '→', create('span', { textContent: ATTACK_NAME[r] })));
   }
-  der.append(crear('h3', { textContent: 'Habilidades', style: 'margin-top:14px' }));
-  GALLOS.forEach((g, i) => {
-    for (const k of ['basica', 'definitiva', 'trance']) {
-      der.append(crear('div', { className: 'linea' }, crear('kbd', { textContent: teclaDe(k) }), crear('span', { textContent: `${g.nombre}: ${HABILIDADES[sim.gallos[i].kit[k]].nombre}` })));
+  right.append(create('h3', { textContent: 'Habilidades', style: 'margin-top:14px' }));
+  ROOSTERS.forEach((g, i) => {
+    for (const k of ['basic', 'ultimate', 'trance']) {
+      right.append(create('div', { className: 'line' }, create('kbd', { textContent: keyOf(k) }), create('span', { textContent: `${g.name}: ${ABILITIES[sim.roosters[i].kit[k]].name}` })));
     }
   });
-  $('#chuleta').classList.add('abierto');
+  $('#cheatsheet').classList.add('open');
 }
-$('#chuleta-cerrar').addEventListener('click', () => $('#chuleta').classList.remove('abierto'));
+$('#cheatsheet-close').addEventListener('click', () => $('#cheatsheet').classList.remove('open'));
 
-// ───────────── Resultado de pelea ─────────────
-let resultadoT = 0;
-function mostrarResultado(ganador) {
-  clearTimeout(resultadoT);
-  resultadoT = setTimeout(() => {
-    if (enMenu() || sim.fase !== 'fin') return;
-    soltarMouse();
-    const panel = $('#resultado .panel'), hueco = $('#resultado-retrato');
-    panel.classList.remove('tono-rojo', 'tono-azul'); panel.classList.add(tono(ganador));
-    hueco.textContent = ''; hueco.append(retrato(ganador));
-    $('#resultado-titulo').textContent = jugador === null ? `¡Gana ${GALLOS[ganador].nombre}!` : jugador === ganador ? '¡Victoria!' : 'Derrota';
-    $('#resultado-texto').textContent = `${$(`#quien${ganador}`).textContent} se lleva la pelea con ${GALLOS[ganador].nombre}.`;
-    $('#resultado-revancha').hidden = !!red.sala?.torneo;
-    $('#resultado').classList.add('abierto');
+// ───────────── Fight result ─────────────
+let resultT = 0;
+function showResult(winner) {
+  clearTimeout(resultT);
+  resultT = setTimeout(() => {
+    if (inMenu() || sim.phase !== 'end') return;
+    releaseMouse();
+    const panel = $('#result .panel'), slot = $('#result-portrait');
+    panel.classList.remove('tone-red', 'tone-blue'); panel.classList.add(tone(winner));
+    slot.textContent = ''; slot.append(portrait(winner));
+    $('#result-title').textContent = player === null ? `¡Gana ${ROOSTERS[winner].name}!` : player === winner ? '¡Victoria!' : 'Derrota';
+    $('#result-text').textContent = `${$(`#who${winner}`).textContent} se lleva la pelea con ${ROOSTERS[winner].name}.`;
+    $('#result-rematch').hidden = !!net.room?.tournament;
+    $('#result').classList.add('open');
   }, 2200);
 }
-const cerrarResultado = () => { clearTimeout(resultadoT); $('#resultado').classList.remove('abierto'); };
-$('#resultado-revancha').addEventListener('click', () => { cerrarResultado(); $('#nueva').click(); });
-$('#resultado-sala').addEventListener('click', () => { cerrarResultado(); pintarSala(false); $('#espera').classList.add('abierto'); $('#espera').dataset.auto = '0'; });
-$('#resultado-inicio').addEventListener('click', () => { cerrarResultado(); volverAlMenu(''); });
+const closeResult = () => { clearTimeout(resultT); $('#result').classList.remove('open'); };
+$('#result-rematch').addEventListener('click', () => { closeResult(); $('#new-fight').click(); });
+$('#result-room').addEventListener('click', () => { closeResult(); renderRoom(false); $('#wait').classList.add('open'); $('#wait').dataset.auto = '0'; });
+$('#result-home').addEventListener('click', () => { closeResult(); backToMenu(''); });
 
-{ // Enlace de invitación: ?sala=ID (mirar o puesto libre) y, si trae &t=, un puesto reservado.
-  const q = new URLSearchParams(location.search), sala = q.get('sala');
-  if (sala && /^[a-z0-9]{4,12}$/i.test(sala)) { menu.invitacion = { sala, token: q.get('t') }; menu.trasNombre = 'gallo'; }
+{ // Invitation link: ?room=ID (watch or free seat) and, if it carries &t=, a reserved seat.
+  const q = new URLSearchParams(location.search), room = q.get('room');
+  if (room && /^[a-z0-9]{4,12}$/i.test(room)) { menu.invite = { room, token: q.get('t') }; menu.afterName = 'rooster'; }
 }
-pintarNombres();
-ir(menu.invitacion ? 'nombre' : 'titulo');
+renderNames();
+goTo(menu.invite ? 'name' : 'title');
 
-// ───────────── Bucle principal ─────────────
-let previo = performance.now(), acum = 0;
-function cuadro(ahora) {
-  const dtReal = Math.min(0.1, (ahora - previo) / 1000);
-  previo = ahora;
-  leerMando(ahora);
-  let alfa = 1;
-  if (modo === 'local') {   // simulación a paso fijo, dibujo interpolado
-    camaraLenta = Math.max(0, camaraLenta - dtReal);
-    golpeSeco = Math.max(0, golpeSeco - dtReal);
-    if (golpeSeco <= 0) acum += dtReal * (camaraLenta > 0 ? 0.3 : 1);
+// ───────────── Main loop ─────────────
+let prev = performance.now(), acc = 0;
+function frame(now) {
+  const dtReal = Math.min(0.1, (now - prev) / 1000);
+  prev = now;
+  readInput(now);
+  let alpha = 1;
+  if (mode === 'local') {   // fixed-step simulation, interpolated drawing
+    slowMo = Math.max(0, slowMo - dtReal);
+    hitStop = Math.max(0, hitStop - dtReal);
+    if (hitStop <= 0) acc += dtReal * (slowMo > 0 ? 0.3 : 1);
     let n = 0;
-    sim.revanchaSola = jugador === null;   // con alguien jugando, el resultado espera a que elija
-    while (acum >= CFG.DT && n < 4) { sim.paso(); procesarEventos(); acum -= CFG.DT; n++; }
-    if (n === 4) acum = 0;
-    agentes.forEach((a) => a.tic(ahora));
-    alfa = acum / CFG.DT;
-  } else {                  // el servidor manda: se interpola entre el estado anterior y el último recibido
-    enviarMando(ahora);
-    alfa = Math.min(1, (ahora - red.tSnap) / (1000 * CFG.DT));
-    golpeSeco = camaraLenta = 0;
+    sim.autoRematch = player === null;   // with someone playing, the result waits for their choice
+    while (acc >= CFG.DT && n < 4) { sim.step(); processEvents(); acc -= CFG.DT; n++; }
+    if (n === 4) acc = 0;
+    agents.forEach((a) => a.tick(now));
+    alpha = acc / CFG.DT;
+  } else {                  // the server rules: interpolate between the previous state and the last one received
+    sendInput(now);
+    alpha = Math.min(1, (now - net.tSnap) / (1000 * CFG.DT));
+    hitStop = slowMo = 0;
   }
-  escena.cuadro(sim, alfa, dtReal);
-  pintarMarcador();
-  if (anuncioT > 0 && (anuncioT -= dtReal) <= 0) $('#anuncio').classList.remove('visible');
-  requestAnimationFrame(cuadro);
+  gameScene.frame(sim, alpha, dtReal);
+  renderScore();
+  if (announceT > 0 && (announceT -= dtReal) <= 0) $('#announce').classList.remove('visible');
+  requestAnimationFrame(frame);
 }
-agentes.forEach((a) => pintarMente(a.i));
-requestAnimationFrame(cuadro);
+agents.forEach((a) => renderMind(a.i));
+requestAnimationFrame(frame);
 
-// Depuración desde la consola: __pelea.avanzar(30) adelanta un segundo de pelea cuadro a cuadro.
-function avanzar(pasos) {
-  for (let i = 0; i < pasos; i++) { sim.paso(); procesarEventos(); escena.cuadro(sim, 1, CFG.DT); }
-  pintarMarcador();
+// Debugging from the console: __fight.advance(30) fast-forwards one second of fight frame by frame.
+function advance(steps) {
+  for (let i = 0; i < steps; i++) { sim.step(); processEvents(); gameScene.frame(sim, 1, CFG.DT); }
+  renderScore();
 }
-window.__pelea = { sim, agentes, escena, red, mostrarCorte, avanzar, BALANCE, mando, fijarJugador, procesarEventos, pintarMarcador, volverAlMenu, conectar, modo: () => modo };   // para inspeccionar desde la consola
+window.__fight = { sim, agents, gameScene, net, showCutIn, advance, BALANCE, input, setPlayer, processEvents, renderScore, backToMenu, connect, mode: () => mode };   // to inspect from the console

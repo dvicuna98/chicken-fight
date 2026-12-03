@@ -1,45 +1,45 @@
 {
   "general": {
     "G": 28,
-    "VEL": 4.4,
-    "VEL_BLOQUEO": 1.6,
-    "GIRO": 10,
-    "SALTO": 10.5,
-    "DASH_VEL": 17,
+    "SPEED": 4.4,
+    "BLOCK_SPEED": 1.6,
+    "TURN_RATE": 10,
+    "JUMP": 10.5,
+    "DASH_SPEED": 17,
     "DASH_DUR": 0.22,
     "DASH_CD": 1.4,
-    "DASH_COSTO": 22,
+    "DASH_COST": 22,
     "DASH_INVUL": 0.16,
-    "ESTAMINA": 100,
+    "STAMINA": 100,
     "REGEN": 18,
-    "REGEN_BLOQUEO": 6,
-    "RONDA_SEG": 60,
-    "FURIA_GOLPEAR": 1.2,
-    "FURIA_RECIBIR": 0.8,
-    "COMBO_VENTANA": 0.55,
+    "BLOCK_REGEN": 6,
+    "ROUND_SECONDS": 60,
+    "RAGE_ON_HIT": 1.2,
+    "RAGE_ON_HURT": 0.8,
+    "COMBO_WINDOW": 0.55,
     "COMBO_PREP": 0.45,
     "COMBO_CD": 1.2
   },
-  "ataques": {
-    "pico":        { "prep": 0.18, "activo": 0.1,  "recup": 0.26, "alcance": 1.15, "arco": 0.6,  "dano": 8,  "costo": 8,  "empuje": 5,  "impulso": 6, "aturde": 0.28, "chip": 0.15 },
-    "garras":      { "prep": 0.36, "activo": 0.14, "recup": 0.4,  "alcance": 1.35, "arco": 0.75, "dano": 17, "costo": 18, "empuje": 10, "impulso": 7, "aturde": 0.45, "chip": 0.15 },
-    "garras_aire": { "prep": 0.1,  "activo": 0.6,  "recup": 0.3,  "alcance": 1.45, "arco": 1.6,  "dano": 22, "costo": 20, "empuje": 11, "impulso": 0, "aturde": 0.5,  "chip": 0.4 },
-    "rafaga":      { "prep": 0.12, "activo": 0.3,  "recup": 0.45, "alcance": 1.3,  "arco": 0.7,  "dano": 12, "costo": 10, "empuje": 12, "impulso": 8, "aturde": 0.5,  "chip": 0.2 },
-    "ascendente":  { "prep": 0.16, "activo": 0.14, "recup": 0.5,  "alcance": 1.3,  "arco": 0.8,  "dano": 14, "costo": 14, "empuje": 2,  "impulso": 5, "aturde": 0.75, "chip": 0.2, "elevar": 10.5 },
-    "tornado":     { "prep": 0.2,  "activo": 0.35, "recup": 0.6,  "alcance": 1.6,  "arco": 3.2,  "dano": 20, "costo": 20, "empuje": 14, "impulso": 4, "aturde": 0.6,  "chip": 0.3 },
-    "finta":       { "prep": 0.14, "activo": 0.12, "recup": 0.4,  "alcance": 1.25, "arco": 0.7,  "dano": 6,  "costo": 10, "empuje": 4,  "impulso": 6, "aturde": 0.45, "chip": 0.5, "drena": 70 }
+  "attacks": {
+    "peck":        { "prep": 0.18, "active": 0.1,  "recovery": 0.26, "range": 1.15, "arc": 0.6,  "damage": 8,  "cost": 8,  "knockback": 5,  "impulse": 6, "stun": 0.28, "chip": 0.15 },
+    "claws":      { "prep": 0.36, "active": 0.14, "recovery": 0.4,  "range": 1.35, "arc": 0.75, "damage": 17, "cost": 18, "knockback": 10, "impulse": 7, "stun": 0.45, "chip": 0.15 },
+    "air_claws": { "prep": 0.1,  "active": 0.6,  "recovery": 0.3,  "range": 1.45, "arc": 1.6,  "damage": 22, "cost": 20, "knockback": 11, "impulse": 0, "stun": 0.5,  "chip": 0.4 },
+    "flurry":      { "prep": 0.12, "active": 0.3,  "recovery": 0.45, "range": 1.3,  "arc": 0.7,  "damage": 12, "cost": 10, "knockback": 12, "impulse": 8, "stun": 0.5,  "chip": 0.2 },
+    "rising":  { "prep": 0.16, "active": 0.14, "recovery": 0.5,  "range": 1.3,  "arc": 0.8,  "damage": 14, "cost": 14, "knockback": 2,  "impulse": 5, "stun": 0.75, "chip": 0.2, "launch": 10.5 },
+    "tornado":     { "prep": 0.2,  "active": 0.35, "recovery": 0.6,  "range": 1.6,  "arc": 3.2,  "damage": 20, "cost": 20, "knockback": 14, "impulse": 4, "stun": 0.6,  "chip": 0.3 },
+    "feint":       { "prep": 0.14, "active": 0.12, "recovery": 0.4,  "range": 1.25, "arc": 0.7,  "damage": 6,  "cost": 10, "knockback": 4,  "impulse": 6, "stun": 0.45, "chip": 0.5, "drain": 70 }
   },
-  "habilidades": {
-    "espuelas_fuego":  { "costo": 50,  "cooldown": 8,  "min": 2.5, "max": 9,   "dano": 20, "empuje": 13,  "aturde": 0.6, "drenaje": 38, "velocidad": 24, "quema_seg": 3, "quema_dps": 3 },
-    "meteoro":         { "costo": 100, "cooldown": 20, "min": 0,   "max": 9.5, "dano": 30, "empuje": 14,  "aturde": 0.8, "drenaje": 40, "radio": 3.6, "imbloqueable": 1 },
-    "paso_relampago":  { "costo": 50,  "cooldown": 8,  "min": 0,   "max": 10,  "dano": 7,  "golpes": 3,   "empuje": 2.5, "aturde": 0.3, "drenaje": 12 },
-    "tormenta_plumas": { "costo": 100, "cooldown": 20, "min": 0,   "max": 4.6, "dano": 26, "empuje": 11,  "aturde": 0.6, "drenaje": 30, "radio": 6, "imbloqueable": 1 },
-    "mirada_carmesi":  { "costo": 40,  "cooldown": 18, "min": 0, "max": 99, "duracion": 3.5, "lentitud": 0.45 },
-    "mirada_zafiro":   { "costo": 40,  "cooldown": 18, "min": 0, "max": 99, "duracion": 3.5, "lentitud": 0.45 },
-    "rayo_cargado":    { "costo": 15,  "cooldown": 4,  "min": 0, "max": 99, "consumo": 32, "carga_max": 1.5, "dano_min": 8, "dano_max": 34, "alcance": 16, "ancho": 0.9, "empuje": 12, "aturde": 0.6, "drenaje": 30 }
+  "abilities": {
+    "fire_spurs":  { "cost": 50,  "cooldown": 8,  "min": 2.5, "max": 9,   "damage": 20, "knockback": 13,  "stun": 0.6, "block_drain": 38, "speed": 24, "burn_seconds": 3, "burn_dps": 3 },
+    "meteor":         { "cost": 100, "cooldown": 20, "min": 0,   "max": 9.5, "damage": 30, "knockback": 14,  "stun": 0.8, "block_drain": 40, "radius": 3.6, "unblockable": 1 },
+    "lightning_step":  { "cost": 50,  "cooldown": 8,  "min": 0,   "max": 10,  "damage": 7,  "hits": 3,   "knockback": 2.5, "stun": 0.3, "block_drain": 12 },
+    "feather_storm": { "cost": 100, "cooldown": 20, "min": 0,   "max": 4.6, "damage": 26, "knockback": 11,  "stun": 0.6, "block_drain": 30, "radius": 6, "unblockable": 1 },
+    "crimson_gaze":  { "cost": 40,  "cooldown": 18, "min": 0, "max": 99, "duration": 3.5, "slow": 0.45 },
+    "sapphire_gaze":   { "cost": 40,  "cooldown": 18, "min": 0, "max": 99, "duration": 3.5, "slow": 0.45 },
+    "charged_lightning":    { "cost": 15,  "cooldown": 4,  "min": 0, "max": 99, "consumption": 32, "charge_max": 1.5, "damage_min": 8, "damage_max": 34, "range": 16, "width": 0.9, "knockback": 12, "stun": 0.6, "block_drain": 30 }
   },
-  "gallos": [
-    { "vida": 100, "velocidad": 1, "fuerza": 1, "aguante": 1 },
-    { "vida": 100, "velocidad": 1, "fuerza": 1, "aguante": 1 }
+  "roosters": [
+    { "health": 100, "speed": 1, "strength": 1, "endurance": 1 },
+    { "health": 100, "speed": 1, "strength": 1, "endurance": 1 }
   ]
 }

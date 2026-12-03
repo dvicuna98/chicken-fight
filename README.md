@@ -31,13 +31,13 @@ Solo [Docker Desktop](https://www.docker.com/products/docker-desktop/) (o Docker
    docker compose up --build
    ```
 
-   En Windows también puedes hacer doble clic en `iniciar.cmd`.
+   En Windows también puedes hacer doble clic en `start.cmd`.
 
 4. Abre <http://localhost:8787>.
 
 Para detenerlo: `docker compose down`.
 
-Los cambios en `web/` se ven con solo recargar la página. Los cambios en `servidor/` necesitan `docker compose up --build` otra vez.
+Los cambios en `web/` se ven con solo recargar la página. Los cambios en `server/` necesitan `docker compose up --build` otra vez.
 
 ## Primera vez en el juego
 
@@ -56,23 +56,25 @@ Los cambios en `web/` se ven con solo recargar la página. Los cambios en `servi
 
 La única "cuenta" especial es la del admin global, y es una clave, no un usuario:
 
-1. Pon `ADMIN_CLAVE=` con una clave de 8 caracteres o más en `.env` y reinicia.
+1. Pon `ADMIN_KEY=` con una clave de 8 caracteres o más en `.env` y reinicia.
 2. En el menú principal abre **Soy admin**, escribe la clave y pulsa **Entrar**.
 
 Con ella entras a cualquier sala con poderes de dueño. Se olvida al cerrar la pestaña. Tras 5 intentos fallidos, el acceso de admin se bloquea 10 minutos para esa persona.
 
-Sin `ADMIN_CLAVE`, en cada sala manda quien la creó.
+Sin `ADMIN_KEY`, en cada sala manda quien la creó.
 
 ## Configuración (`.env`)
 
 | Variable | Para qué sirve | Si se deja vacía |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | Clave del servidor para que los gallos de la pelea local piensen con Claude Haiku | Pelean con instinto, o con la clave que cada visitante ponga en su navegador |
-| `ADMIN_CLAVE` | Clave del admin global (8+ caracteres) | No hay admin global |
-| `IA_MAX_MINUTO` | Tope de llamadas a la API por minuto, entre todos | 180 |
-| `IA_MAX_DIA` | Tope de llamadas a la API por día, entre todos | 15000 |
-| `HOSTS_PERMITIDOS` | Dominios por los que se puede entrar, separados por comas | Solo `localhost` |
-| `PROXY_CONFIABLE` | `1` si hay un proxy o túnel tuyo delante | Los límites usan la IP de la conexión |
+| `ADMIN_KEY` | Clave del admin global (8+ caracteres) | No hay admin global |
+| `AI_MAX_PER_MINUTE` | Tope de llamadas a la API por minuto, entre todos | 180 |
+| `AI_MAX_PER_DAY` | Tope de llamadas a la API por día, entre todos | 15000 |
+| `ALLOWED_HOSTS` | Dominios por los que se puede entrar, separados por comas | Solo `localhost` |
+| `TRUSTED_PROXY` | `1` si hay un proxy o túnel tuyo delante | Los límites usan la IP de la conexión |
+
+Los nombres anteriores en español (`ADMIN_CLAVE`, `IA_MAX_MINUTO`, `IA_MAX_DIA`, `HOSTS_PERMITIDOS`, `PROXY_CONFIABLE`) siguen funcionando.
 
 El archivo `.env` nunca se sube al repositorio.
 
@@ -119,14 +121,14 @@ Todas se pueden cambiar en **Controles**.
 ```
 web/                Página: interfaz, escena 3D, simulación y artes
   js/sim.js         Simulación de la pelea (la usan el navegador y el servidor)
-  js/agente.worker.js  Cerebro de cada gallo y llamadas a los proveedores de IA
-  arte/             Sprites pixel art
-servidor/
-  juego/            Servidor Node: sirve la web, salas y peleas en línea
+  js/agent.worker.js  Cerebro de cada gallo y llamadas a los proveedores de IA
+  art/              Sprites pixel art
+server/
+  game/             Servidor Node: sirve la web, salas y peleas en línea
   app.py            Servicio Python: guarda la clave del servidor y habla con Claude
 compose.yaml        Levanta los dos servicios
-arte-fuente/        Imágenes originales de las que salen los sprites
-referencia/         Mockup de la interfaz
+art-source/         Imágenes originales de las que salen los sprites
+reference/          Mockup de la interfaz
 ```
 
 Son dos contenedores a propósito: el que guarda la clave de API no publica ningún puerto.
@@ -137,8 +139,8 @@ El juego está pensado para ir detrás de un proxy con HTTPS (por ejemplo Dokplo
 
 1. Despliégalo como servicio de tipo **Compose**.
 2. Quita del `compose.yaml` el puerto publicado (`127.0.0.1:8787:8787`) y el montaje `./web:/app/web:ro`.
-3. Pon `HOSTS_PERMITIDOS=tu-dominio.com` y `PROXY_CONFIABLE=1`. Sin la primera, el servidor rechaza todas las visitas.
-4. Apunta el dominio al servicio `juego`, puerto `8787`, con HTTPS.
+3. Pon `ALLOWED_HOSTS=tu-dominio.com` y `TRUSTED_PROXY=1`. Sin la primera, el servidor rechaza todas las visitas.
+4. Apunta el dominio al servicio `game`, puerto `8787`, con HTTPS.
 
 Se recomienda dejar `ANTHROPIC_API_KEY` vacía en un despliegue público, para que ningún visitante gaste tu cuenta.
 

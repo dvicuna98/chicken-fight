@@ -1,35 +1,36 @@
-# Levantar:  docker compose up --build      Abrir:  http://localhost:8787
-name: coliseo
+# Start:  docker compose up --build      Open:  http://localhost:8787
+# Env values come from .env; the previous Spanish variable names are still accepted as a fallback.
+name: coliseum
 services:
-  # Web, salas y peleas. Es lo único que se publica.
-  juego:
+  # Web, rooms and fights. It is the only thing published.
+  game:
     build:
       context: .
-      dockerfile: servidor/juego/Dockerfile
+      dockerfile: server/game/Dockerfile
     ports:
-      - "127.0.0.1:8787:8787"          # solo accesible desde esta máquina
+      - "127.0.0.1:8787:8787"          # only reachable from this machine
     environment:
-      IA_URL: http://ia:8787
-      ADMIN_CLAVE: ${ADMIN_CLAVE:-}    # se lee de .env (8+ caracteres); vacía = solo es admin quien crea la sala
-      HOSTS_PERMITIDOS: ${HOSTS_PERMITIDOS:-}   # dominios extra por los que se puede entrar (además de localhost)
-      PROXY_CONFIABLE: ${PROXY_CONFIABLE:-}     # 1 = hay un túnel o proxy tuyo delante: la IP real viene en X-Forwarded-For
+      AI_URL: http://ai:8787
+      ADMIN_KEY: ${ADMIN_KEY:-${ADMIN_CLAVE:-}}    # read from .env (8+ characters); empty = only whoever creates the room is admin
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-${HOSTS_PERMITIDOS:-}}   # extra domains the game can be reached through (besides localhost)
+      TRUSTED_PROXY: ${TRUSTED_PROXY:-${PROXY_CONFIABLE:-}}     # 1 = a tunnel or proxy of yours sits in front: the real IP comes in X-Forwarded-For
     volumes:
-      - ./web:/app/web:ro              # editar el juego sin reconstruir la imagen
-    depends_on: [ia]
-    read_only: true                    # el contenedor no puede escribir en disco
+      - ./web:/app/web:ro              # edit the game without rebuilding the image
+    depends_on: [ai]
+    read_only: true                    # the container cannot write to disk
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 256m
     cpus: 1.0
     restart: unless-stopped
 
-  # Habla con Claude y guarda la clave. Sin puertos publicados: solo lo ve `juego`.
-  ia:
+  # Talks to Claude and holds the key. No published ports: only `game` can see it.
+  ai:
     build: .
     environment:
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}   # se lee de .env; vacía = gallos con instinto
-      IA_MAX_MINUTO: ${IA_MAX_MINUTO:-}           # tope de llamadas a la API por minuto (180 si se deja vacío)
-      IA_MAX_DIA: ${IA_MAX_DIA:-}                 # tope de llamadas a la API por día (15000 si se deja vacío)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}   # read from .env; empty = roosters on instinct
+      AI_MAX_PER_MINUTE: ${AI_MAX_PER_MINUTE:-${IA_MAX_MINUTO:-}}   # cap of API calls per minute (180 if left empty)
+      AI_MAX_PER_DAY: ${AI_MAX_PER_DAY:-${IA_MAX_DIA:-}}            # cap of API calls per day (15000 if left empty)
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
