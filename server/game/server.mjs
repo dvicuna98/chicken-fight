@@ -476,7 +476,8 @@ wss.on('connection', (ws) => {
   ws.on('message', (data, binary) => {
     const now = Date.now();
     if (now - ws.windowStart > 1000) { ws.windowStart = now; ws.count = 0; }
-    if (binary || ++ws.count > 120) return ws.close();   // a normal client sends far less
+    if (binary || ++ws.count > 600) return ws.close();   // a flood: out
+    if (ws.count > 120) return;                           // a normal client sends far less: the excess is dropped, not punished
     let m; try { m = JSON.parse(data.toString()); } catch { return; }
     if (!m || typeof m !== 'object') return;
     if (m.t === 'join') { if (!ws.room) join(ws, m); }

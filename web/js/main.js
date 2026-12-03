@@ -604,15 +604,26 @@ function closeNet() {
   if (ws) { ws.onclose = null; ws.close(); }
 }
 
-function connect(roomId, data = {}) {
+const savedRoom = () => { try { return JSON.parse(sessionStorage.getItem('coliseum.room')); } catch { return null; } };
+
+function connect(roomId, data = {}, retry = 0) {
   closeNet();
-  $('#m-error').textContent = 'Conectando…';
+  if (!retry) $('#m-error').textContent = 'Conectando…';
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  net.ws = ws;
+  net.ws = ws; net.entry = { roomId, data }; net.retry = retry;
   const admin = $('#admin-key').value.trim();
   ws.onopen = () => send({ t: 'join', room: roomId, name: myName(), ...(admin ? { admin } : {}), ...data });
   ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } if (net.ws === ws) receiveNet(m); };
-  ws.onclose = () => { if (net.ws === ws) backToMenu(mode === 'online' ? 'Se perdió la conexión con la sala.' : 'No se pudo conectar con el servidor de salas.'); };
+  ws.onclose = () => {
+    if (net.ws !== ws) return;
+    // The connection dropped mid-room: come back in with the same seat instead of throwing the player out.
+    if (mode === 'online' && net.retry < 5) {
+      announce('Reconectando…', 'Se cortó la conexión con la sala', 2);
+      setTimeout(() => { if (net.ws === ws) connect(roomId, data, net.retry + 1); }, 600 + 900 * net.retry);
+      return;
+    }
+    backToMenu(mode === 'online' ? 'Se perdió la conexión con la sala.' : 'No se pudo conectar con el servidor de salas.');
+  };
 }
 
 function receiveNet(m) {
@@ -620,6 +631,11 @@ function receiveNet(m) {
     const first = mode !== 'online';
     const previous = net.room;
     net.room = m.room; net.seat = m.seat; net.host = !!m.host; net.power = !!m.power; net.me = m.me;
+    if (net.entry) {   // joined: remember how, so the seat can be taken back after a drop or a reload
+      net.retry = 0;
+      const { roomId, data } = net.entry; net.entry = null;
+      try { sessionStorage.setItem('coliseum.room', JSON.stringify({ id: roomId, mine: data, links: net.links })); } catch { /* no storage */ }
+    }
     if (first) {
       mode = 'online';
       document.body.classList.add('online');
@@ -652,7 +668,8 @@ function sendInput(now) {
   const m = { mx: +input.mx.toFixed(2), mz: +input.mz.toFixed(2), b: input.block ? 1 : 0, c: input.charge ? 1 : 0, r: input.recharge ? 1 : 0 };
   const oneShots = input.jump || input.dash || input.ability || (input.attack && input.attackT !== lastAttack);
   const text = JSON.stringify(m);
-  if (!oneShots && text === lastInput && now - lastSend < 300) return;
+  // Walking while turning the camera changes mx/mz every frame: cap the continuous state at 30 sends per second.
+  if (!oneShots && now - lastSend < (text === lastInput ? 300 : 33)) return;
   if (input.jump) m.s = 1;
   if (input.dash) m.d = 1;
   if (input.ability) m.h = input.ability;
@@ -854,8 +871,8 @@ $('#g-confirm').addEventListener('click', () => {
     if (menu.afterRooster === 'local') { $('#menu').classList.remove('open'); $('#m-error').textContent = ''; setPlayer(menu.rooster); } else goTo(menu.afterRooster);
     return;
   }
-  let saved = null; try { saved = JSON.parse(sessionStorage.getItem('coliseum.room')); } catch { /* nothing saved */ }
-  if (saved?.id === inv.room) { net.links = saved.links ?? []; connect(inv.room, saved.mine); return; }   // it is your own room
+  const saved = savedRoom();
+  if (saved?.id === inv.room && (saved.mine?.key || saved.mine?.token)) { net.links = saved.links ?? []; connect(inv.room, saved.mine); return; }   // it is your own room
   net.links = []; connect(inv.room, menu.rooster === null ? {} : { seat: menu.rooster });
 });
 
@@ -958,6 +975,7 @@ function renderRooms() {
     return;
   }
   const table = create('table', { className: 'table' }), body = create('tbody');
+  const saved = savedRoom(), mine = saved?.mine?.key || saved?.mine?.token ? saved.mine : null;
   table.append(create('thead', {}, create('tr', {}, ...['Nombre de la sala', 'Jugadores', 'Estado', 'Acciones'].map((t) => create('th', { textContent: t })))), body);
   for (const s of list) {
     const tournament = s.mode === 'tournament';
@@ -966,6 +984,7 @@ function renderRooms() {
     const status = s.state === 'fight' ? ['fight', 'En pelea'] : tournament ? ['joinable', 'Campeonato'] : anyFree ? ['joinable', 'Abierta'] : ['watch', 'Mirar'];
     const act = create('td', { className: 'act' });
     const join = (text, data, cls = 'btn') => act.append(create('button', { className: cls, textContent: text, onclick: () => { net.links = []; connect(s.id, data); } }));
+    if (mine && s.id === saved.id) join('► Volver', mine, 'btn gold');   // your own seat or room: take it back
     if (tournament) join('► Entrar', {}, 'btn gold');
     else s.seats.forEach((p, i) => { if (p.free) join(`► ${ROOSTERS[i].name}`, { seat: i }, 'btn gold'); });
     if (!tournament && s.allowsSpectators) join('◉ Mirar', {});
